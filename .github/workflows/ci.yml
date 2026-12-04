@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: FlowCore tests
+        working-directory: Packages/FlowCore
+        run: swift test
+      - name: Build macOS app
+        run: |
+          xcodebuild -project Flowkit.xcodeproj -scheme FlowkitMac -configuration Debug \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 20
+      - name: Build iOS app
+        run: |
+          xcodebuild -project Flowkit.xcodeproj -scheme FlowkitIOS -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 20

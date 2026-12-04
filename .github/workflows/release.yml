@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and release, e.g. v1.0.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-15
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Build universal app
+        run: |
+          set -o pipefail
+          VERSION="${TAG#v}"
+          xcodebuild -project Flowkit.xcodeproj -scheme FlowkitMac -configuration Release \
+            -derivedDataPath build ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            build | tail -n 20
+          APP=build/Build/Products/Release/Flowkit.app
+          lipo -archs "$APP/Contents/MacOS/Flowkit"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --verbose "$APP"
+
+      - name: Package DMG
+        run: |
+          VERSION="${TAG#v}"
+          mkdir -p dist stage
+          cp -R build/Build/Products/Release/Flowkit.app stage/
+          ln -s /Applications stage/Applications
+          hdiutil create -volname "Flowkit" -srcfolder stage -ov -format UDZO "dist/Flowkit-$VERSION.dmg"
+          (cd dist && shasum -a 256 "Flowkit-$VERSION.dmg" > "Flowkit-$VERSION.dmg.sha256")
+          ls -lh dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${TAG#v}"
+          cat > notes.md <<NOTES
+          ## 安装
+
+          1. 下载 \`Flowkit-$VERSION.dmg\`，把 Flowkit 拖进「应用程序」。
+          2. 应用未经 Apple 公证：首次打开请在「应用程序」里右键 Flowkit → 打开。
+          3. 按首次启动的向导信任根证书、开始抓包。
+
+          需要 macOS 14+，同时支持 Apple 芯片和 Intel。
+          NOTES
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "Flowkit $VERSION" --notes-file notes.md --generate-notes
+          fi
