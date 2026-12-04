@@ -81,6 +81,30 @@ final class ProxyTests: XCTestCase {
         XCTAssertTrue(response.contains("407"))
     }
 
+    func testPairingTokenAuthorizesAddress() async throws {
+        let origin = try await TestOrigin(body: "paired")
+        defer { origin.stop() }
+        let proxy = try await makeProxy(requireLoopbackAuth: true, password: "secret")
+        defer { Task { await proxy.stop() } }
+        let get = "GET http://127.0.0.1:\(origin.port)/ HTTP/1.1\r\nHost: 127.0.0.1:\(origin.port)\r\n\r\n"
+        let before = try await send(proxyPort: proxy.port, request: get)
+        XCTAssertTrue(before.contains("407"))
+
+        let wrong = try await send(proxyPort: proxy.port, request: "GET /flowkit/pair?token=nope HTTP/1.1\r\nHost: x\r\nAccept: application/json\r\n\r\n")
+        XCTAssertTrue(wrong.hasPrefix("HTTP/1.1 401"))
+        let stillLocked = try await send(proxyPort: proxy.port, request: get)
+        XCTAssertTrue(stillLocked.contains("407"))
+
+        let right = try await send(proxyPort: proxy.port, request: "GET /flowkit/pair?token=secret HTTP/1.1\r\nHost: x\r\nAccept: application/json\r\n\r\n")
+        XCTAssertTrue(right.hasPrefix("HTTP/1.1 200"))
+        XCTAssertTrue(right.contains("\"ok\":true"))
+        let after = try await send(proxyPort: proxy.port, request: get)
+        XCTAssertTrue(after.contains("paired"))
+
+        let page = try await send(proxyPort: proxy.port, request: "GET /flowkit/pair?token=secret HTTP/1.1\r\nHost: x\r\n\r\n")
+        XCTAssertTrue(page.contains("intent://pair?token=secret&host="))
+    }
+
     func testReplayMarkerIsStripped() async throws {
         let origin = try await TestOrigin(body: "ok")
         defer { origin.stop() }

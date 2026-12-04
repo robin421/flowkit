@@ -58,9 +58,56 @@ jobs:
           3. 按首次启动的向导信任根证书、开始抓包。
 
           需要 macOS 14+，同时支持 Apple 芯片和 Intel。
+
+          ## Android
+
+          下载 \`Flowkit-$VERSION.apk\` 安装（需要 Android 8+，自动抓包需要 Android 10+）。
+          在 Mac 的 Flowkit 里点「手机」，用 App 扫码配对即可抓这台手机的流量。
           NOTES
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
             gh release create "$TAG" dist/* --title "Flowkit $VERSION" --notes-file notes.md --generate-notes
           fi
+
+  android:
+    needs: macos
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+
+      - name: Build signed APK
+        working-directory: Apps/FlowkitAndroid
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          FLOWKIT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          FLOWKIT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          FLOWKIT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing"; exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export FLOWKIT_KEYSTORE="$RUNNER_TEMP/release.jks"
+          VERSION="${TAG#v}"
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease \
+            -PversionName="$VERSION" -PversionCode="${{ github.run_number }}"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/Flowkit-$VERSION.apk"
+          (cd dist && sha256sum "Flowkit-$VERSION.apk" > "Flowkit-$VERSION.apk.sha256")
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" Apps/FlowkitAndroid/dist/* --clobber

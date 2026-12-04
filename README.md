@@ -2,8 +2,8 @@
 
 <h1 align="center">Flowkit</h1>
 
-<p align="center">原生 macOS / iOS 的 HTTP(S) 抓包与改包工具。SwiftUI + SwiftNIO，开源免费。<br>
-A native macOS & iOS HTTP(S) debugging proxy: capture, inspect, rewrite, mock and replay.</p>
+<p align="center">原生 macOS / iOS / Android 的 HTTP(S) 抓包与改包工具。SwiftUI + SwiftNIO，Android 端 Kotlin + Jetpack Compose，开源免费。<br>
+A native macOS, iOS & Android HTTP(S) debugging proxy: capture, inspect, rewrite, mock and replay.</p>
 
 ## 功能
 
@@ -13,7 +13,7 @@ A native macOS & iOS HTTP(S) debugging proxy: capture, inspect, rewrite, mock an
 - 请求/响应详情：头部、URL 参数、Cookie、表单表格，JSON 树 / 高亮文本 / Hex / 图片预览，正文内搜索（⌘F）
 - 耗时分段（连接 / 等待 / 下载）、改写前后对比
 - 保存 `.flowkit` 会话、导入/导出 HAR，拖拽打开
-- 手机抓包：局域网代理 + 密码、扫码安装证书、iOS 客户端实时查看
+- 手机抓包：Mac 上显示配对二维码，Android 版 Flowkit 扫码后自动把手机流量交给 Mac 抓取（本地 VPN 只设置系统代理，不转发数据），并引导安装证书；iOS 扫码配对后手动设置代理即可，不用再填密码。iOS / Android 客户端都能实时查看
 
 **改包**
 - 重写规则：请求/响应头、URL 参数、状态码、整段替换正文、文本或正则查找替换（自动处理 gzip/br），可按状态码过滤，支持正则匹配
@@ -40,6 +40,15 @@ cd Packages/FlowCore && swift test
 
 不接入网络查看界面：`open Flowkit.app --args -FlowkitDemo`（离线示例数据，不启动代理、不改系统设置）。
 
+Android 查看端（需要 JDK 17+ 和 Android SDK 35）：
+
+```bash
+cd Apps/FlowkitAndroid
+./gradlew testDebugUnitTest assembleDebug     # APK 在 app/build/outputs/apk/debug/
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n dev.flowkit.android/.MainActivity --ez demo true   # 离线示例数据
+```
+
 ## 目录
 
 | 路径 | 内容 |
@@ -47,11 +56,14 @@ cd Packages/FlowCore && swift test
 | `Packages/FlowCore` | 代理核心：MITM、规则引擎、Map Local/Remote、HAR、代码导出、会话 |
 | `Apps/FlowkitMac` | macOS 应用 |
 | `Apps/FlowkitIOS` | iOS 查看端 |
+| `Apps/FlowkitAndroid` | Android 查看端（Kotlin + Compose，功能与 iOS 端一致） |
 
 ## 限制
 
 - 目前只解密 HTTP/1.1；HTTP/2、HTTP/3 暂不支持
 - 做了证书固定（Pinning）的 App 无法解密，可加入「不解密」列表只转发
+- Android 自动抓包需要 Android 10 以上，只覆盖遵守系统代理的 App（浏览器、WebView、OkHttp 等）；Android 9 及更早需手动设置 Wi-Fi 代理
+- Android 7 起 App 默认不信任用户安装的 CA，手动装的证书主要对浏览器和调试版 App 生效；Android 查看端暂不能预览 brotli 压缩的正文
 
 ## 安全提示
 
