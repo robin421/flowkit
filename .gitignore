@@ -1,0 +1,10 @@
+.DS_Store
+.build/
+.swiftpm/
+.derived/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+Packages/FlowCore/.build/
+dist/
+*.dmg

@@ -1,0 +1,542 @@
+import Foundation
+
+public enum RuleKind: String, Codable, CaseIterable, Sendable, Equatable {
+    case rewrite
+    case mapLocal
+    case mapRemote
+    case breakpoint
+
+    public var title: String {
+        switch self {
+        case .rewrite: return "重写"
+        case .mapLocal: return "Map Local"
+        case .mapRemote: return "Map Remote"
+        case .breakpoint: return "断点"
+        }
+    }
+}
+
+public struct BodyReplacement: Codable, Hashable, Sendable, Equatable, Identifiable {
+    public var id: UUID
+    public var find: String
+    public var replace: String
+    public var regex: Bool
+
+    public init(id: UUID = UUID(), find: String = "", replace: String = "", regex: Bool = false) {
+        self.id = id
+        self.find = find
+        self.replace = replace
+        self.regex = regex
+    }
+
+    public func apply(_ text: String) -> String {
+        guard !find.isEmpty else { return text }
+        if regex {
+            guard let expression = try? NSRegularExpression(pattern: find) else { return text }
+            let range = NSRange(text.startIndex..., in: text)
+            return expression.stringByReplacingMatches(in: text, range: range, withTemplate: replace)
+        }
+        return text.replacingOccurrences(of: find, with: replace)
+    }
+}
+
+public struct RewriteRule: Codable, Hashable, Identifiable, Sendable, Equatable {
+    public var id: UUID
+    public var enabled: Bool
+    public var kind: RuleKind
+    public var name: String
+    public var method: String?
+    public var hostPattern: String
+    public var pathPattern: String
+    /// When true, host/path patterns are regular expressions (path is matched with its query).
+    public var useRegex: Bool
+    /// Response-phase status filter such as "404" or "4xx". Empty means any.
+    public var statusMatch: String
+    public var requestHeaderSet: [Header]
+    public var requestHeaderRemove: [String]
+    public var queryParamSet: [Header]
+    public var queryParamRemove: [String]
+    public var requestBody: String?
+    public var requestContentType: String?
+    public var requestBodyReplacements: [BodyReplacement]
+    public var responseHeaderSet: [Header]
+    public var responseHeaderRemove: [String]
+    public var responseBody: String?
+    public var responseContentType: String?
+    public var responseBodyReplacements: [BodyReplacement]
+    public var statusOverride: Int?
+    public var breakOnRequest: Bool
+    public var breakOnResponse: Bool
+    /// Map Local: file served instead of contacting upstream. Falls back to responseBody.
+    public var localFilePath: String?
+    /// Map Remote target. Empty values keep the original part.
+    public var remoteScheme: String
+    public var remoteHost: String
+    public var remotePort: Int?
+    public var remotePath: String
+
+    public init(
+        id: UUID = UUID(),
+        enabled: Bool = true,
+        kind: RuleKind = .rewrite,
+        name: String = "新规则",
+        method: String? = nil,
+        hostPattern: String = "",
+        pathPattern: String = "",
+        useRegex: Bool = false,
+        statusMatch: String = "",
+        requestHeaderSet: [Header] = [],
+        requestHeaderRemove: [String] = [],
+        queryParamSet: [Header] = [],
+        queryParamRemove: [String] = [],
+        requestBody: String? = nil,
+        requestContentType: String? = nil,
+        requestBodyReplacements: [BodyReplacement] = [],
+        responseHeaderSet: [Header] = [],
+        responseHeaderRemove: [String] = [],
+        responseBody: String? = nil,
+        responseContentType: String? = nil,
+        responseBodyReplacements: [BodyReplacement] = [],
+        statusOverride: Int? = nil,
+        breakOnRequest: Bool = false,
+        breakOnResponse: Bool = false,
+        localFilePath: String? = nil,
+        remoteScheme: String = "",
+        remoteHost: String = "",
+        remotePort: Int? = nil,
+        remotePath: String = ""
+    ) {
+        self.id = id
+        self.enabled = enabled
+        self.kind = kind
+        self.name = name
+        self.method = method
+        self.hostPattern = hostPattern
+        self.pathPattern = pathPattern
+        self.useRegex = useRegex
+        self.statusMatch = statusMatch
+        self.requestHeaderSet = requestHeaderSet
+        self.requestHeaderRemove = requestHeaderRemove
+        self.queryParamSet = queryParamSet
+        self.queryParamRemove = queryParamRemove
+        self.requestBody = requestBody
+        self.requestContentType = requestContentType
+        self.requestBodyReplacements = requestBodyReplacements
+        self.responseHeaderSet = responseHeaderSet
+        self.responseHeaderRemove = responseHeaderRemove
+        self.responseBody = responseBody
+        self.responseContentType = responseContentType
+        self.responseBodyReplacements = responseBodyReplacements
+        self.statusOverride = statusOverride
+        self.breakOnRequest = breakOnRequest
+        self.breakOnResponse = breakOnResponse
+        self.localFilePath = localFilePath
+        self.remoteScheme = remoteScheme
+        self.remoteHost = remoteHost
+        self.remotePort = remotePort
+        self.remotePath = remotePath
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, enabled, kind, name, method, hostPattern, pathPattern, useRegex, statusMatch
+        case requestHeaderSet, requestHeaderRemove, queryParamSet, queryParamRemove
+        case requestBody, requestContentType, requestBodyReplacements
+        case responseHeaderSet, responseHeaderRemove, responseBody, responseContentType, responseBodyReplacements
+        case statusOverride, breakOnRequest, breakOnResponse
+        case localFilePath, remoteScheme, remoteHost, remotePort, remotePath
+    }
+
+    /// Tolerant decoding so settings written by older versions keep loading.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        kind = try c.decodeIfPresent(RuleKind.self, forKey: .kind) ?? .rewrite
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "规则"
+        method = try c.decodeIfPresent(String.self, forKey: .method)
+        hostPattern = try c.decodeIfPresent(String.self, forKey: .hostPattern) ?? ""
+        pathPattern = try c.decodeIfPresent(String.self, forKey: .pathPattern) ?? ""
+        useRegex = try c.decodeIfPresent(Bool.self, forKey: .useRegex) ?? false
+        statusMatch = try c.decodeIfPresent(String.self, forKey: .statusMatch) ?? ""
+        requestHeaderSet = try c.decodeIfPresent([Header].self, forKey: .requestHeaderSet) ?? []
+        requestHeaderRemove = try c.decodeIfPresent([String].self, forKey: .requestHeaderRemove) ?? []
+        queryParamSet = try c.decodeIfPresent([Header].self, forKey: .queryParamSet) ?? []
+        queryParamRemove = try c.decodeIfPresent([String].self, forKey: .queryParamRemove) ?? []
+        requestBody = try c.decodeIfPresent(String.self, forKey: .requestBody)
+        requestContentType = try c.decodeIfPresent(String.self, forKey: .requestContentType)
+        requestBodyReplacements = try c.decodeIfPresent([BodyReplacement].self, forKey: .requestBodyReplacements) ?? []
+        responseHeaderSet = try c.decodeIfPresent([Header].self, forKey: .responseHeaderSet) ?? []
+        responseHeaderRemove = try c.decodeIfPresent([String].self, forKey: .responseHeaderRemove) ?? []
+        responseBody = try c.decodeIfPresent(String.self, forKey: .responseBody)
+        responseContentType = try c.decodeIfPresent(String.self, forKey: .responseContentType)
+        responseBodyReplacements = try c.decodeIfPresent([BodyReplacement].self, forKey: .responseBodyReplacements) ?? []
+        statusOverride = try c.decodeIfPresent(Int.self, forKey: .statusOverride)
+        breakOnRequest = try c.decodeIfPresent(Bool.self, forKey: .breakOnRequest) ?? false
+        breakOnResponse = try c.decodeIfPresent(Bool.self, forKey: .breakOnResponse) ?? false
+        localFilePath = try c.decodeIfPresent(String.self, forKey: .localFilePath)
+        remoteScheme = try c.decodeIfPresent(String.self, forKey: .remoteScheme) ?? ""
+        remoteHost = try c.decodeIfPresent(String.self, forKey: .remoteHost) ?? ""
+        remotePort = try c.decodeIfPresent(Int.self, forKey: .remotePort)
+        remotePath = try c.decodeIfPresent(String.self, forKey: .remotePath) ?? ""
+    }
+
+    /// Short text for lists: "GET *.example.com/api/*".
+    public var matchSummary: String {
+        let verb = method.flatMap { $0.isEmpty ? nil : $0 } ?? "*"
+        let host = hostPattern.isEmpty ? "*" : hostPattern
+        let path = pathPattern.isEmpty ? (useRegex ? "" : "*") : pathPattern
+        return "\(verb) \(host)\(path)" + (useRegex ? "  (正则)" : "")
+    }
+
+    public var remoteSummary: String {
+        let scheme = remoteScheme.isEmpty ? "同协议" : remoteScheme
+        let host = remoteHost.isEmpty ? "同主机" : remoteHost
+        let port = remotePort.map { ":\($0)" } ?? ""
+        return "\(scheme)://\(host)\(port)\(remotePath)"
+    }
+}
+
+public enum RewriteTarget: Sendable {
+    case request
+    case response
+}
+
+public struct RewriteOutcome: Sendable, Equatable {
+    public var message: HTTPMessage
+    /// Path including query; changes when query rules apply.
+    public var path: String
+    public var changed: Bool
+    public var shouldBreak: Bool
+
+    public init(message: HTTPMessage, path: String, changed: Bool, shouldBreak: Bool) {
+        self.message = message
+        self.path = path
+        self.changed = changed
+        self.shouldBreak = shouldBreak
+    }
+}
+
+/// Where a request goes after Map Local / Map Remote rules.
+public enum RouteDecision: Sendable, Equatable {
+    case upstream(scheme: String, host: String, port: Int, path: String, note: String?)
+    case local(HTTPMessage, note: String)
+}
+
+public enum RuleEngine {
+    public static func matches(_ rule: RewriteRule, method: String, host: String, path: String) -> Bool {
+        guard rule.enabled else { return false }
+        if let expected = rule.method, !expected.isEmpty, expected != "*",
+           expected.caseInsensitiveCompare(method) != .orderedSame {
+            return false
+        }
+        if rule.useRegex {
+            if !regex(rule.hostPattern, host, caseInsensitive: true) { return false }
+            if !regex(rule.pathPattern, path, caseInsensitive: false) { return false }
+            return true
+        }
+        if !glob(rule.hostPattern, host, caseInsensitive: true) { return false }
+        // Glob path ignores the query unless the pattern itself contains "?" followed by text.
+        let target = rule.pathPattern.contains("?") ? path : stripQuery(path)
+        if !glob(rule.pathPattern, target, caseInsensitive: false) && !glob(rule.pathPattern, path, caseInsensitive: false) {
+            return false
+        }
+        return true
+    }
+
+    public static func statusMatches(_ pattern: String, status: Int?) -> Bool {
+        let trimmed = pattern.trimmingCharacters(in: .whitespaces).lowercased()
+        if trimmed.isEmpty { return true }
+        guard let status else { return false }
+        let code = String(status)
+        guard trimmed.count == code.count else { return false }
+        for (p, c) in zip(trimmed, code) where p != "x" && p != c {
+            return false
+        }
+        return true
+    }
+
+    public static func bypassed(_ patterns: [String], host: String) -> Bool {
+        patterns.contains { glob($0, host, caseInsensitive: true) }
+    }
+
+    /// Map Local / Map Remote decision. The first matching routing rule wins.
+    public static func route(
+        rules: [RewriteRule],
+        method: String,
+        scheme: String,
+        host: String,
+        port: Int,
+        path: String,
+        readFile: (String) -> Data? = { try? Data(contentsOf: URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath)) }
+    ) -> RouteDecision {
+        for rule in rules where rule.kind == .mapLocal || rule.kind == .mapRemote {
+            guard matches(rule, method: method, host: host, path: path) else { continue }
+            if rule.kind == .mapLocal {
+                var body = Data()
+                var type = rule.responseContentType ?? ""
+                var source = "内联正文"
+                if let file = rule.localFilePath, !file.isEmpty {
+                    if let data = readFile(file) {
+                        body = data
+                        source = (file as NSString).lastPathComponent
+                        if type.isEmpty { type = MimeGuess.type(forPath: file, data: data) }
+                    } else {
+                        let text = "Flowkit Map Local：读不到文件 \(file)\n"
+                        let message = HTTPMessage(
+                            status: 404,
+                            headers: [
+                                Header(name: "Content-Type", value: "text/plain; charset=utf-8"),
+                                Header(name: "Content-Length", value: String(Data(text.utf8).count)),
+                            ],
+                            body: Data(text.utf8)
+                        )
+                        return .local(message, note: "Map Local 失败：找不到文件")
+                    }
+                } else if let inline = rule.responseBody {
+                    body = Data(inline.utf8)
+                }
+                if type.isEmpty { type = MimeGuess.type(forPath: path, data: body) }
+                var headers = rule.responseHeaderSet
+                headers.removeAll {
+                    let name = $0.name.lowercased()
+                    return name == "content-type" || name == "content-length"
+                }
+                headers.insert(Header(name: "Content-Type", value: type), at: 0)
+                headers.append(Header(name: "Content-Length", value: String(body.count)))
+                headers.append(Header(name: "X-Flowkit-Map", value: "local"))
+                let message = HTTPMessage(status: rule.statusOverride ?? 200, headers: headers, body: body)
+                return .local(message, note: "Map Local · \(source)")
+            }
+            let newScheme = rule.remoteScheme.isEmpty ? scheme : rule.remoteScheme.lowercased()
+            let newHost = rule.remoteHost.isEmpty ? host : rule.remoteHost
+            let newPort: Int
+            if let explicit = rule.remotePort {
+                newPort = explicit
+            } else if newScheme != scheme || !rule.remoteHost.isEmpty {
+                newPort = newScheme == "https" ? 443 : 80
+            } else {
+                newPort = port
+            }
+            var newPath = path
+            if !rule.remotePath.isEmpty {
+                let query = queryPart(path)
+                let target = rule.remotePath.hasPrefix("/") ? rule.remotePath : "/" + rule.remotePath
+                newPath = target.contains("?") ? target : target + query
+            }
+            let defaultPort = newScheme == "https" ? 443 : 80
+            let shown = "\(newScheme)://\(newHost)\(newPort == defaultPort ? "" : ":\(newPort)")"
+            return .upstream(scheme: newScheme, host: newHost, port: newPort, path: newPath, note: "Map Remote → \(shown)")
+        }
+        return .upstream(scheme: scheme, host: host, port: port, path: path, note: nil)
+    }
+
+    public static func apply(
+        rules: [RewriteRule],
+        target: RewriteTarget,
+        method: String,
+        host: String,
+        path: String,
+        message: HTTPMessage
+    ) -> RewriteOutcome {
+        var current = message
+        var currentPath = path
+        var changed = false
+        var shouldBreak = false
+        for rule in rules where rule.kind != .mapLocal && rule.kind != .mapRemote
+            && matches(rule, method: method, host: host, path: path) {
+            switch target {
+            case .request:
+                if !rule.queryParamSet.isEmpty || !rule.queryParamRemove.isEmpty {
+                    let next = applyQuery(currentPath, set: rule.queryParamSet, remove: rule.queryParamRemove)
+                    if next != currentPath {
+                        currentPath = next
+                        changed = true
+                    }
+                }
+                if !rule.requestHeaderSet.isEmpty || !rule.requestHeaderRemove.isEmpty || rule.requestBody != nil {
+                    current.headers = applyHeaders(
+                        current.headers,
+                        set: rule.requestHeaderSet,
+                        remove: rule.requestHeaderRemove
+                    )
+                    if let body = rule.requestBody {
+                        current.body = Data(body.utf8)
+                        current.bodyTruncated = false
+                        current.headers = setBodyHeaders(current.headers, contentType: rule.requestContentType, count: current.body.count)
+                    }
+                    changed = true
+                }
+                if !rule.requestBodyReplacements.isEmpty, rule.requestBody == nil,
+                   replaceBody(&current, with: rule.requestBodyReplacements) {
+                    changed = true
+                }
+                if rule.breakOnRequest { shouldBreak = true }
+            case .response:
+                guard statusMatches(rule.statusMatch, status: current.status) else { continue }
+                if !rule.responseHeaderSet.isEmpty || !rule.responseHeaderRemove.isEmpty || rule.responseBody != nil || rule.statusOverride != nil {
+                    current.headers = applyHeaders(
+                        current.headers,
+                        set: rule.responseHeaderSet,
+                        remove: rule.responseHeaderRemove
+                    )
+                    if let body = rule.responseBody {
+                        current.body = Data(body.utf8)
+                        current.bodyTruncated = false
+                        current.headers = setBodyHeaders(current.headers, contentType: rule.responseContentType, count: current.body.count)
+                    }
+                    if let status = rule.statusOverride {
+                        current.status = status
+                    }
+                    changed = true
+                }
+                if !rule.responseBodyReplacements.isEmpty, rule.responseBody == nil,
+                   replaceBody(&current, with: rule.responseBodyReplacements) {
+                    changed = true
+                }
+                if rule.breakOnResponse { shouldBreak = true }
+            }
+        }
+        return RewriteOutcome(message: current, path: currentPath, changed: changed, shouldBreak: shouldBreak)
+    }
+
+    public static func glob(_ pattern: String, _ value: String, caseInsensitive: Bool) -> Bool {
+        if pattern.isEmpty || pattern == "*" { return true }
+        let pat = caseInsensitive ? pattern.lowercased() : pattern
+        let text = caseInsensitive ? value.lowercased() : value
+        return match(Array(pat), Array(text))
+    }
+
+    public static func regex(_ pattern: String, _ value: String, caseInsensitive: Bool) -> Bool {
+        if pattern.isEmpty { return true }
+        let options: NSRegularExpression.Options = caseInsensitive ? [.caseInsensitive] : []
+        guard let expression = try? NSRegularExpression(pattern: pattern, options: options) else { return false }
+        return expression.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) != nil
+    }
+
+    /// Replaces text in a (possibly compressed) body. Returns true when the body changed.
+    static func replaceBody(_ message: inout HTTPMessage, with replacements: [BodyReplacement]) -> Bool {
+        let decoded = BodyCodec.decodeForDisplay(body: message.body, headers: message.headers)
+        guard let text = String(data: decoded.data, encoding: .utf8) else { return false }
+        var next = text
+        for replacement in replacements {
+            next = replacement.apply(next)
+        }
+        guard next != text else { return false }
+        message.body = Data(next.utf8)
+        message.bodyTruncated = false
+        let type = message.value("Content-Type")
+        message.headers = setBodyHeaders(message.headers, contentType: type, count: message.body.count)
+        return true
+    }
+
+    static func stripQuery(_ path: String) -> String {
+        guard let index = path.firstIndex(of: "?") else { return path }
+        return String(path[..<index])
+    }
+
+    static func queryPart(_ path: String) -> String {
+        guard let index = path.firstIndex(of: "?") else { return "" }
+        return String(path[index...])
+    }
+
+    static func applyQuery(_ path: String, set: [Header], remove: [String]) -> String {
+        var components = URLComponents()
+        let base = stripQuery(path)
+        let query = queryPart(path)
+        components.percentEncodedQuery = query.isEmpty ? nil : String(query.dropFirst())
+        var items = components.queryItems ?? []
+        let removeSet = Set(remove.map { $0.lowercased() })
+        items.removeAll { removeSet.contains($0.name.lowercased()) }
+        for header in set {
+            if let index = items.firstIndex(where: { $0.name == header.name }) {
+                items[index].value = header.value
+            } else {
+                items.append(URLQueryItem(name: header.name, value: header.value))
+            }
+        }
+        if items.isEmpty { return base }
+        components.queryItems = items
+        return base + "?" + (components.percentEncodedQuery ?? "")
+    }
+
+    private static func match(_ pattern: [Character], _ value: [Character]) -> Bool {
+        var p = 0
+        var v = 0
+        var star = -1
+        var mark = 0
+        while v < value.count {
+            if p < pattern.count, (pattern[p] == value[v] || pattern[p] == "?") {
+                p += 1
+                v += 1
+            } else if p < pattern.count, pattern[p] == "*" {
+                star = p
+                mark = v
+                p += 1
+            } else if star >= 0 {
+                p = star + 1
+                mark += 1
+                v = mark
+            } else {
+                return false
+            }
+        }
+        while p < pattern.count, pattern[p] == "*" {
+            p += 1
+        }
+        return p == pattern.count
+    }
+
+    private static func applyHeaders(_ headers: [Header], set: [Header], remove: [String]) -> [Header] {
+        let removeSet = Set(remove.map { $0.lowercased() })
+        var kept = headers.filter { !removeSet.contains($0.name.lowercased()) }
+        for header in set {
+            kept.removeAll { $0.name.caseInsensitiveCompare(header.name) == .orderedSame }
+            kept.append(header)
+        }
+        return kept
+    }
+
+    private static func setBodyHeaders(_ headers: [Header], contentType: String?, count: Int) -> [Header] {
+        var next = headers.filter {
+            let name = $0.name.lowercased()
+            return name != "content-length" && name != "content-encoding" && name != "transfer-encoding"
+        }
+        next.append(Header(name: "Content-Length", value: String(count)))
+        if let contentType, !contentType.isEmpty {
+            next.removeAll { $0.name.caseInsensitiveCompare("Content-Type") == .orderedSame }
+            next.append(Header(name: "Content-Type", value: contentType))
+        }
+        return next
+    }
+}
+
+public enum MimeGuess {
+    public static func type(forPath path: String, data: Data = Data()) -> String {
+        let ext = (RuleEngine.stripQuery(path) as NSString).pathExtension.lowercased()
+        switch ext {
+        case "json": return "application/json; charset=utf-8"
+        case "html", "htm": return "text/html; charset=utf-8"
+        case "js", "mjs": return "application/javascript; charset=utf-8"
+        case "css": return "text/css; charset=utf-8"
+        case "xml": return "application/xml; charset=utf-8"
+        case "txt", "log": return "text/plain; charset=utf-8"
+        case "png": return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "gif": return "image/gif"
+        case "webp": return "image/webp"
+        case "svg": return "image/svg+xml"
+        case "mp4": return "video/mp4"
+        case "mp3": return "audio/mpeg"
+        case "woff2": return "font/woff2"
+        case "woff": return "font/woff"
+        default: break
+        }
+        if let first = data.first(where: { !($0 == 32 || $0 == 9 || $0 == 10 || $0 == 13) }), first == UInt8(ascii: "{") || first == UInt8(ascii: "[") {
+            return "application/json; charset=utf-8"
+        }
+        if data.isEmpty || String(data: data, encoding: .utf8) != nil {
+            return "text/plain; charset=utf-8"
+        }
+        return "application/octet-stream"
+    }
+}

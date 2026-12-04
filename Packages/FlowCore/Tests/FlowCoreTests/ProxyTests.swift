@@ -1,0 +1,525 @@
+import Foundation
+import Network
+import NIOCore
+import NIOHTTP1
+import NIOPosix
+import NIOSSL
+import XCTest
+@testable import FlowCore
+
+final class ProxyTests: XCTestCase {
+    func testRewriteReplacesResponseBody() async throws {
+        let origin = try await TestOrigin(body: "{\"ok\":true}")
+        defer { origin.stop() }
+        let proxy = try await makeProxy(rules: [
+            RewriteRule(hostPattern: "127.0.0.1", responseBody: "{\"rewritten\":true}", responseContentType: "application/json"),
+        ])
+        defer { Task { await proxy.stop() } }
+        let response = try await send(proxyPort: proxy.port, request: "GET http://127.0.0.1:\(origin.port)/item HTTP/1.1\r\nHost: 127.0.0.1:\(origin.port)\r\n\r\n")
+        XCTAssertTrue(response.contains("{\"rewritten\":true}"))
+        let flow = try await waitFlow(proxy) { $0.phase == .complete }
+        XCTAssertEqual(String(data: flow.responseOriginal?.body ?? Data(), encoding: .utf8), "{\"ok\":true}")
+        XCTAssertEqual(String(data: flow.responseFinal?.body ?? Data(), encoding: .utf8), "{\"rewritten\":true}")
+        XCTAssertTrue(flow.rewritten)
+    }
+
+    func testDropSkipsUpstream() async throws {
+        let origin = try await TestOrigin(body: "gone")
+        defer { origin.stop() }
+        let proxy = try await makeProxy(
+            rules: [RewriteRule(hostPattern: "127.0.0.1", breakOnRequest: true)],
+            timeout: 2
+        )
+        defer { Task { await proxy.stop() } }
+        let pending = Task { try await send(proxyPort: proxy.port, request: "GET http://127.0.0.1:\(origin.port)/ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n") }
+        let flow = try await waitFlow(proxy) { $0.phase == .waitingBreakpoint }
+        let token = try XCTUnwrap(flow.breakpoint?.token)
+        proxy.breakpoints.resolve(token: token, decision: .drop)
+        let response = try await pending.value
+        XCTAssertTrue(response.contains("503"))
+        XCTAssertEqual(origin.hits, 0)
+    }
+
+    func testContinueEditsRequest() async throws {
+        let origin = try await TestOrigin(body: "ok")
+        defer { origin.stop() }
+        let proxy = try await makeProxy(
+            rules: [RewriteRule(hostPattern: "127.0.0.1", breakOnRequest: true)],
+            timeout: 2
+        )
+        defer { Task { await proxy.stop() } }
+        let pending = Task { try await send(proxyPort: proxy.port, request: "GET http://127.0.0.1:\(origin.port)/ HTTP/1.1\r\nHost: 127.0.0.1:\(origin.port)\r\n\r\n") }
+        let flow = try await waitFlow(proxy) { $0.phase == .waitingBreakpoint }
+        let token = try XCTUnwrap(flow.breakpoint?.token)
+        var draft = try XCTUnwrap(flow.breakpoint?.draft)
+        draft.headers.append(Header(name: "X-Test", value: "yes"))
+        proxy.breakpoints.resolve(token: token, decision: .forward(draft))
+        let response = try await pending.value
+        XCTAssertTrue(response.contains("ok"))
+        XCTAssertTrue(origin.lastRequest.contains("X-Test: yes") || origin.lastRequest.contains("x-test: yes"))
+    }
+
+    func testBreakpointTimeoutForwards() async throws {
+        let origin = try await TestOrigin(body: "later")
+        defer { origin.stop() }
+        let proxy = try await makeProxy(
+            rules: [RewriteRule(hostPattern: "127.0.0.1", breakOnRequest: true)],
+            timeout: 0.3
+        )
+        defer { Task { await proxy.stop() } }
+        let response = try await send(proxyPort: proxy.port, request: "GET http://127.0.0.1:\(origin.port)/ HTTP/1.1\r\nHost: 127.0.0.1:\(origin.port)\r\n\r\n")
+        XCTAssertTrue(response.contains("later"))
+        let flow = try await waitFlow(proxy) { $0.phase == .complete }
+        XCTAssertEqual(flow.breakpointNote, "断点超时，已放行")
+        XCTAssertEqual(origin.hits, 1)
+    }
+
+    func testLoopbackAuthRejectsMissingPassword() async throws {
+        let proxy = try await makeProxy(requireLoopbackAuth: true, password: "secret")
+        defer { Task { await proxy.stop() } }
+        let response = try await send(proxyPort: proxy.port, request: "GET http://example.com/ HTTP/1.1\r\nHost: example.com\r\n\r\n")
+        XCTAssertTrue(response.contains("407"))
+    }
+
+    func testReplayMarkerIsStripped() async throws {
+        let origin = try await TestOrigin(body: "ok")
+        defer { origin.stop() }
+        let proxy = try await makeProxy()
+        defer { Task { await proxy.stop() } }
+        let id = UUID()
+        _ = try await send(
+            proxyPort: proxy.port,
+            request: "GET http://127.0.0.1:\(origin.port)/ HTTP/1.1\r\nHost: 127.0.0.1:\(origin.port)\r\nX-Flowkit-Replay-Of: \(id.uuidString)\r\n\r\n"
+        )
+        let flow = try await waitFlow(proxy) { $0.phase == .complete }
+        XCTAssertEqual(flow.source, .replay(id))
+        XCTAssertFalse(origin.lastRequest.lowercased().contains("x-flowkit-replay-of"))
+    }
+
+    func testMITMDecryptsLocalTLS() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let upstreamCA = try CertificateAuthority(directory: directory.appendingPathComponent("upstream"))
+        let upstream = try await TLSOrigin(authority: upstreamCA, body: "{\"tls\":true}")
+        defer { upstream.stop() }
+        let proxyCA = try CertificateAuthority(directory: directory.appendingPathComponent("proxy"))
+        let proxy = try await makeProxy(authority: proxyCA, extraCA: [upstreamCA.certificateDER])
+        defer { Task { await proxy.stop() } }
+        let body = try await mitmGet(proxyPort: proxy.port, upstreamPort: upstream.port, trustPEM: proxyCA.certificatePEM)
+        XCTAssertTrue(body.contains("{\"tls\":true}"))
+        let flow = try await waitFlow(proxy) { $0.scheme == "https" && $0.phase == .complete }
+        XCTAssertEqual(String(data: flow.responseFinal?.body ?? Data(), encoding: .utf8), "{\"tls\":true}")
+    }
+
+    private func makeProxy(
+        rules: [RewriteRule] = [],
+        timeout: TimeInterval = 120,
+        requireLoopbackAuth: Bool = false,
+        password: String = "",
+        authority: CertificateAuthority? = nil,
+        extraCA: [Data] = []
+    ) async throws -> ProxyServer {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let authority = try authority ?? CertificateAuthority(directory: directory)
+        return try await ProxyServer.start(
+            configuration: ProxyConfiguration(
+                host: "127.0.0.1",
+                port: 0,
+                password: password,
+                requireLoopbackAuth: requireLoopbackAuth,
+                breakpointTimeout: timeout,
+                upstreamExtraCADer: extraCA
+            ),
+            authority: authority,
+            rules: rules
+        )
+    }
+
+    private func waitFlow(_ proxy: ProxyServer, where match: (Flow) -> Bool) async throws -> Flow {
+        let start = Date()
+        while Date().timeIntervalSince(start) < 3 {
+            if let flow = proxy.hub.snapshot().first(where: match) { return flow }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTFail("没有等到会话")
+        throw URLError(.timedOut)
+    }
+
+    private func send(proxyPort: Int, request: String) async throws -> String {
+        let connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: UInt16(proxyPort))!, using: .tcp)
+        try await ready(connection)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.send(content: Data(request.utf8), completion: .contentProcessed { error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+            })
+        }
+        var data = Data()
+        let start = Date()
+        while Date().timeIntervalSince(start) < 3 {
+            let chunk = try await receive(connection)
+            if let chunk { data.append(chunk) } else { break }
+            if data.range(of: Data([13, 10, 13, 10])) != nil, responseComplete(data) { break }
+        }
+        connection.cancel()
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    private func responseComplete(_ data: Data) -> Bool {
+        guard let marker = data.range(of: Data([13, 10, 13, 10])) else { return false }
+        let head = String(data: data[..<marker.lowerBound], encoding: .utf8) ?? ""
+        if let line = head.split(separator: "\r\n").first(where: { $0.lowercased().hasPrefix("content-length:") }) {
+            let length = Int(line.split(separator: ":").last?.trimmingCharacters(in: .whitespaces) ?? "") ?? 0
+            return data.count >= marker.upperBound + length
+        }
+        return true
+    }
+
+    private func ready(_ connection: NWConnection) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    connection.stateUpdateHandler = nil
+                    continuation.resume()
+                case .failed(let error):
+                    continuation.resume(throwing: error)
+                default:
+                    break
+                }
+            }
+            connection.start(queue: .global())
+        }
+    }
+
+    private func receive(_ connection: NWConnection) async throws -> Data? {
+        try await withCheckedThrowingContinuation { continuation in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { data, _, isComplete, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let data, !data.isEmpty {
+                    continuation.resume(returning: data)
+                } else if isComplete {
+                    continuation.resume(returning: nil)
+                } else {
+                    continuation.resume(returning: Data())
+                }
+            }
+        }
+    }
+
+    private func mitmGet(proxyPort: Int, upstreamPort: Int, trustPEM: String) async throws -> String {
+        let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+        defer { try? group.syncShutdownGracefully() }
+        let trust = try NIOSSLCertificate(bytes: Array(trustPEM.utf8), format: .pem)
+        let channel = try await ClientBootstrap(group: group).connect(host: "127.0.0.1", port: proxyPort).get()
+        let collector = ByteCollector()
+        try await channel.pipeline.addHandler(collector).get()
+        var request = channel.allocator.buffer(capacity: 128)
+        request.writeString("CONNECT localhost:\(upstreamPort) HTTP/1.1\r\nHost: localhost:\(upstreamPort)\r\n\r\n")
+        try await channel.writeAndFlush(request).get()
+        let prefaceData = try await withTimeout(3) { try await collector.nextHeader() }
+        let preface = String(data: prefaceData, encoding: .utf8) ?? ""
+        XCTAssertTrue(preface.contains("200"))
+        try await channel.pipeline.removeHandler(collector).get()
+        var tls = TLSConfiguration.makeClientConfiguration()
+        tls.trustRoots = .certificates([trust])
+        tls.certificateVerification = .fullVerification
+        tls.applicationProtocols = ["http/1.1"]
+        let context = try NIOSSLContext(configuration: tls)
+        let handler = try NIOSSLClientHandler(context: context, serverHostname: "localhost")
+        try await channel.eventLoop.submit {
+            try channel.pipeline.syncOperations.addHandler(
+                handler,
+                position: ChannelPipeline.SynchronousOperations.Position.first
+            )
+        }.get()
+        let responseCollector = ByteCollector()
+        try await channel.pipeline.addHandler(responseCollector).get()
+        var get = channel.allocator.buffer(capacity: 128)
+        get.writeString("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        try await channel.writeAndFlush(get).get()
+        let data = try await withTimeout(3) { try await responseCollector.untilClose() }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    private func withTimeout<T: Sendable>(_ seconds: Double, _ body: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await body() }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                throw URLError(.timedOut)
+            }
+            let value = try await group.next()!
+            group.cancelAll()
+            return value
+        }
+    }
+}
+
+private final class ByteCollector: ChannelInboundHandler, RemovableChannelHandler, @unchecked Sendable {
+    typealias InboundIn = ByteBuffer
+    private let lock = NSLock()
+    private var buffer = Data()
+    private var headerWaiter: CheckedContinuation<Data, Error>?
+    private var closeWaiter: CheckedContinuation<Data, Error>?
+    private var closed = false
+
+    func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+        var incoming = unwrapInboundIn(data)
+        guard let bytes = incoming.readBytes(length: incoming.readableBytes) else { return }
+        lock.lock()
+        buffer.append(contentsOf: bytes)
+        let ready = buffer.range(of: Data([13, 10, 13, 10])) != nil
+        let waiter = ready ? headerWaiter : nil
+        if ready { headerWaiter = nil }
+        let snapshot = buffer
+        lock.unlock()
+        waiter?.resume(returning: snapshot)
+    }
+
+    func channelInactive(context: ChannelHandlerContext) {
+        lock.lock()
+        closed = true
+        let close = closeWaiter
+        let header = headerWaiter
+        closeWaiter = nil
+        headerWaiter = nil
+        let snapshot = buffer
+        lock.unlock()
+        close?.resume(returning: snapshot)
+        header?.resume(throwing: URLError(.networkConnectionLost))
+    }
+
+    func nextHeader() async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.lock()
+            if buffer.range(of: Data([13, 10, 13, 10])) != nil {
+                let snapshot = buffer
+                lock.unlock()
+                continuation.resume(returning: snapshot)
+            } else {
+                headerWaiter = continuation
+                lock.unlock()
+            }
+        }
+    }
+
+    func untilClose() async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.lock()
+            if closed {
+                let snapshot = buffer
+                lock.unlock()
+                continuation.resume(returning: snapshot)
+            } else {
+                closeWaiter = continuation
+                lock.unlock()
+            }
+        }
+    }
+}
+
+private final class TestOrigin: @unchecked Sendable {
+    private(set) var port = 0
+    private let listener: NWListener
+    private let lock = NSLock()
+    private var hitCount = 0
+    private var requestText = ""
+    let body: String
+
+    var hits: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return hitCount
+    }
+
+    var lastRequest: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return requestText
+    }
+
+    init(body: String) async throws {
+        self.body = body
+        listener = try NWListener(using: .tcp, on: .any)
+        let ready = CheckedContinuationBox()
+        listener.stateUpdateHandler = { state in
+            if case .ready = state { ready.resume() }
+        }
+        listener.newConnectionHandler = { [weak self] connection in
+            self?.handle(connection)
+        }
+        listener.start(queue: .global())
+        try await ready.wait()
+        port = Int(listener.port?.rawValue ?? 0)
+    }
+
+    func stop() { listener.cancel() }
+
+    private func handle(_ connection: NWConnection) {
+        connection.start(queue: .global())
+        receive(connection, into: Data())
+    }
+
+    private func receive(_ connection: NWConnection, into accumulated: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, _, _ in
+            guard let self else { return }
+            var next = accumulated
+            if let data { next.append(data) }
+            guard next.range(of: Data([13, 10, 13, 10])) != nil else {
+                self.receive(connection, into: next)
+                return
+            }
+            self.lock.lock()
+            self.hitCount += 1
+            self.requestText = String(data: next, encoding: .utf8) ?? ""
+            self.lock.unlock()
+            let payload = Data(self.body.utf8)
+            var response = Data("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(payload.count)\r\nConnection: close\r\n\r\n".utf8)
+            response.append(payload)
+            connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+        }
+    }
+}
+
+private final class CheckedContinuationBox: @unchecked Sendable {
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var resumed = false
+    private let lock = NSLock()
+
+    func wait() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            lock.lock()
+            if resumed {
+                lock.unlock()
+                continuation.resume()
+            } else {
+                self.continuation = continuation
+                lock.unlock()
+            }
+        }
+    }
+
+    func resume() {
+        lock.lock()
+        resumed = true
+        let current = continuation
+        continuation = nil
+        lock.unlock()
+        current?.resume()
+    }
+}
+
+private final class TLSOrigin: @unchecked Sendable {
+    let port: Int
+    private let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+    private let channel: Channel
+
+    init(authority: CertificateAuthority, body: String) async throws {
+        let leaf = try authority.leafPEM(for: "localhost")
+        let certificate = try NIOSSLCertificate(bytes: Array(leaf.certificate.utf8), format: .pem)
+        let key = try NIOSSLPrivateKey(bytes: Array(leaf.privateKey.utf8), format: .pem)
+        let tls = TLSConfiguration.makeServerConfiguration(
+            certificateChain: [.certificate(certificate)],
+            privateKey: .privateKey(key)
+        )
+        let context = try NIOSSLContext(configuration: tls)
+        channel = try await ServerBootstrap(group: group)
+            .childChannelInitializer { channel in
+                channel.eventLoop.makeCompletedFuture(withResultOf: {
+                    try channel.pipeline.syncOperations.addHandlers([
+                        NIOSSLServerHandler(context: context),
+                        ByteToMessageHandler(HTTPRequestDecoder()),
+                        HTTPResponseEncoder(),
+                        FixedResponder(body: body),
+                    ])
+                })
+            }
+            .bind(host: "127.0.0.1", port: 0).get()
+        port = channel.localAddress?.port ?? 0
+    }
+
+    func stop() {
+        try? channel.close().wait()
+        try? group.syncShutdownGracefully()
+    }
+}
+
+private final class FixedResponder: ChannelInboundHandler {
+    typealias InboundIn = HTTPServerRequestPart
+    typealias OutboundOut = HTTPServerResponsePart
+    let body: String
+
+    init(body: String) { self.body = body }
+
+    func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+        guard case .end = unwrapInboundIn(data) else { return }
+        let payload = ByteBuffer(string: body)
+        var headers = HTTPHeaders()
+        headers.add(name: "Content-Type", value: "application/json")
+        headers.add(name: "Content-Length", value: "\(payload.readableBytes)")
+        headers.add(name: "Connection", value: "close")
+        let head = HTTPResponseHead(version: .http1_1, status: .ok, headers: headers)
+        context.write(wrapOutboundOut(.head(head)), promise: nil)
+        context.write(wrapOutboundOut(.body(.byteBuffer(payload))), promise: nil)
+        context.writeAndFlush(wrapOutboundOut(.end(nil)), promise: nil)
+    }
+}
+
+extension ProxyTests {
+    func testMapLocalSkipsUpstream() async throws {
+        let origin = try await TestOrigin(body: "real")
+        defer { origin.stop() }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        try Data("{\"mock\":1}".utf8).write(to: file)
+        let proxy = try await makeProxy(rules: [
+            RewriteRule(kind: .mapLocal, hostPattern: "127.0.0.1", pathPattern: "/api/*", localFilePath: file.path),
+        ])
+        defer { Task { await proxy.stop() } }
+        let response = try await send(proxyPort: proxy.port, request: "GET http://127.0.0.1:\(origin.port)/api/user?id=1 HTTP/1.1\r\nHost: 127.0.0.1:\(origin.port)\r\n\r\n")
+        XCTAssertTrue(response.contains("{\"mock\":1}"))
+        XCTAssertTrue(response.lowercased().contains("content-type: application/json"))
+        XCTAssertEqual(origin.hits, 0)
+        let flow = try await waitFlow(proxy) { $0.phase == .complete }
+        XCTAssertEqual(flow.mappedNote?.hasPrefix("Map Local"), true)
+    }
+
+    func testMapRemoteRedirectsToOtherPort() async throws {
+        let origin = try await TestOrigin(body: "staging")
+        defer { origin.stop() }
+        let proxy = try await makeProxy(rules: [
+            RewriteRule(kind: .mapRemote, hostPattern: "prod.invalid", remoteScheme: "http", remoteHost: "127.0.0.1", remotePort: origin.port, remotePath: "/v2"),
+        ])
+        defer { Task { await proxy.stop() } }
+        let response = try await send(proxyPort: proxy.port, request: "GET http://prod.invalid/v1?x=1 HTTP/1.1\r\nHost: prod.invalid\r\n\r\n")
+        XCTAssertTrue(response.contains("staging"))
+        XCTAssertTrue(origin.lastRequest.hasPrefix("GET /v2?x=1 "))
+        let flow = try await waitFlow(proxy) { $0.phase == .complete }
+        XCTAssertEqual(flow.mappedNote, "Map Remote → http://127.0.0.1:\(origin.port)")
+        XCTAssertNotNil(flow.timing)
+    }
+
+    func testQueryRewriteReachesUpstream() async throws {
+        let origin = try await TestOrigin(body: "ok")
+        defer { origin.stop() }
+        let proxy = try await makeProxy(rules: [
+            RewriteRule(hostPattern: "127.0.0.1", queryParamSet: [Header(name: "debug", value: "1")], queryParamRemove: ["token"]),
+        ])
+        defer { Task { await proxy.stop() } }
+        _ = try await send(proxyPort: proxy.port, request: "GET http://127.0.0.1:\(origin.port)/q?token=abc&a=2 HTTP/1.1\r\nHost: 127.0.0.1:\(origin.port)\r\n\r\n")
+        XCTAssertTrue(origin.lastRequest.hasPrefix("GET /q?a=2&debug=1 "), origin.lastRequest)
+        let flow = try await waitFlow(proxy) { $0.phase == .complete }
+        XCTAssertTrue(flow.rewritten)
+    }
+
+    func testResponseBodyReplacement() async throws {
+        let origin = try await TestOrigin(body: "{\"vip\":false}")
+        defer { origin.stop() }
+        let proxy = try await makeProxy(rules: [
+            RewriteRule(hostPattern: "127.0.0.1", responseBodyReplacements: [BodyReplacement(find: "\"vip\":false", replace: "\"vip\":true")]),
+        ])
+        defer { Task { await proxy.stop() } }
+        let response = try await send(proxyPort: proxy.port, request: "GET http://127.0.0.1:\(origin.port)/ HTTP/1.1\r\nHost: 127.0.0.1:\(origin.port)\r\n\r\n")
+        XCTAssertTrue(response.contains("{\"vip\":true}"))
+        XCTAssertTrue(response.contains("Content-Length: 12"))
+    }
+}

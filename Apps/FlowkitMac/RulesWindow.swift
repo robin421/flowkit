@@ -1,0 +1,503 @@
+import FlowCore
+import SwiftUI
+
+struct RulesWindow: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $model.rulesCategory) {
+                Section("规则") {
+                    ForEach(RuleKind.allCases, id: \.self) { kind in
+                        Label {
+                            HStack {
+                                Text(kind.title)
+                                Spacer()
+                                let rules = model.rules.filter { $0.kind == kind }
+                                if !rules.isEmpty {
+                                    Text("\(rules.filter(\.enabled).count)/\(rules.count)")
+                                        .foregroundStyle(.secondary)
+                                        .monospacedDigit()
+                                }
+                            }
+                        } icon: {
+                            Image(systemName: Self.symbol(kind))
+                        }
+                        .tag(RulesCategory.kind(kind))
+                    }
+                }
+                Section("连接") {
+                    Label {
+                        HStack {
+                            Text("不解密")
+                            Spacer()
+                            if !model.bypassHosts.isEmpty {
+                                Text("\(model.bypassHosts.count)").foregroundStyle(.secondary)
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: "lock.shield")
+                    }
+                    .tag(RulesCategory.bypass)
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
+        } content: {
+            switch model.rulesCategory ?? .kind(.rewrite) {
+            case .kind(let kind):
+                RuleList(kind: kind)
+                    .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
+            case .bypass:
+                BypassEditor()
+                    .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 420)
+            }
+        } detail: {
+            if case .kind(let kind) = model.rulesCategory ?? .kind(.rewrite),
+               let id = model.selectedRuleID,
+               let rule = model.rules.first(where: { $0.id == id }), rule.kind == kind {
+                RuleEditor(rule: binding(id))
+                    .id(id)
+            } else if case .bypass = model.rulesCategory {
+                ContentUnavailableView("不解密的主机", systemImage: "lock.shield", description: Text("证书固定（Pinning）的 App、银行和系统服务放在这里，Flowkit 只转发不解密，避免它们报错。"))
+            } else {
+                ContentUnavailableView {
+                    Label(Self.title(model.rulesCategory), systemImage: "slider.horizontal.3")
+                } description: {
+                    Text(Self.explain(model.rulesCategory))
+                } actions: {
+                    if case .kind(let kind) = model.rulesCategory ?? .kind(.rewrite) {
+                        Button("添加\(kind.title)规则") { model.addRule(kind: kind) }
+                    }
+                }
+            }
+        }
+        .navigationTitle("规则")
+        .toolbar {
+            ToolbarItemGroup {
+                Button { model.importRules() } label: { Label("导入", systemImage: "square.and.arrow.down") }
+                Button { model.exportRules() } label: { Label("导出", systemImage: "square.and.arrow.up") }
+            }
+        }
+        .frame(minWidth: 920, minHeight: 600)
+    }
+
+    private func binding(_ id: UUID) -> Binding<RewriteRule> {
+        Binding(
+            get: { model.rules.first { $0.id == id } ?? RewriteRule(id: id) },
+            set: { model.updateRule($0) }
+        )
+    }
+
+    static func symbol(_ kind: RuleKind) -> String {
+        switch kind {
+        case .rewrite: return "wand.and.stars"
+        case .mapLocal: return "doc.badge.arrow.up"
+        case .mapRemote: return "arrow.triangle.branch"
+        case .breakpoint: return "pause.circle"
+        }
+    }
+
+    static func title(_ category: RulesCategory?) -> String {
+        if case .kind(let kind) = category ?? .kind(.rewrite) { return kind.title }
+        return "不解密"
+    }
+
+    static func explain(_ category: RulesCategory?) -> String {
+        switch category ?? .kind(.rewrite) {
+        case .kind(.rewrite): return "改请求/响应的头、URL 参数、状态码，替换正文或按文本/正则查找替换。"
+        case .kind(.mapLocal): return "命中的请求不连服务器，直接用本地文件或你写的内容当响应。适合 Mock 接口。"
+        case .kind(.mapRemote): return "把请求转发到另一个主机、端口或路径，比如把线上接口切到测试环境。"
+        case .kind(.breakpoint): return "命中时暂停，在 Flowkit 里改完再放行。也可以在主列表右键某条请求直接加断点。"
+        case .bypass: return ""
+        }
+    }
+}
+
+private struct RuleList: View {
+    @EnvironmentObject private var model: AppModel
+    var kind: RuleKind
+
+    var body: some View {
+        let rules = model.rules.filter { $0.kind == kind }
+        VStack(spacing: 0) {
+            List(selection: $model.selectedRuleID) {
+                ForEach(rules) { rule in
+                    HStack(spacing: 8) {
+                        Toggle("", isOn: enabled(rule.id))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(rule.name.isEmpty ? "未命名" : rule.name).lineLimit(1)
+                            Text(rule.matchSummary)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .tag(rule.id)
+                    .opacity(rule.enabled ? 1 : 0.55)
+                    .contextMenu {
+                        Button("复制一份") { model.duplicateRule(rule.id) }
+                        Button("上移") { model.moveRule(rule.id, delta: -1) }
+                        Button("下移") { model.moveRule(rule.id, delta: 1) }
+                        Divider()
+                        Button("删除", role: .destructive) { model.deleteRule(rule.id) }
+                    }
+                }
+            }
+            .overlay {
+                if rules.isEmpty {
+                    Text("还没有\(kind.title)规则").foregroundStyle(.secondary)
+                }
+            }
+            Divider()
+            HStack(spacing: 10) {
+                Button { model.addRule(kind: kind) } label: { Image(systemName: "plus") }
+                    .help("添加")
+                Button {
+                    if let id = model.selectedRuleID { model.deleteRule(id) }
+                } label: { Image(systemName: "minus") }
+                    .disabled(model.selectedRuleID == nil)
+                    .help("删除")
+                Button {
+                    if let id = model.selectedRuleID { model.moveRule(id, delta: -1) }
+                } label: { Image(systemName: "chevron.up") }
+                    .help("上移：同类规则按顺序生效")
+                Button {
+                    if let id = model.selectedRuleID { model.moveRule(id, delta: 1) }
+                } label: { Image(systemName: "chevron.down") }
+                    .help("下移")
+                Spacer()
+            }
+            .buttonStyle(.borderless)
+            .padding(8)
+        }
+    }
+
+    private func enabled(_ id: UUID) -> Binding<Bool> {
+        Binding(
+            get: { model.rules.first { $0.id == id }?.enabled ?? false },
+            set: { value in
+                guard var rule = model.rules.first(where: { $0.id == id }) else { return }
+                rule.enabled = value
+                model.updateRule(rule)
+            }
+        )
+    }
+}
+
+private struct BypassEditor: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("一行一个主机，支持 *，比如 *.apple.com")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            CodeTextView(text: $model.bypassText, editable: true)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
+                .onChange(of: model.bypassText) { _, _ in model.pushRuntime() }
+            Menu("添加常用") {
+                Button("Apple 系统服务 *.apple.com") { model.addBypass("*.apple.com") }
+                Button("iCloud *.icloud.com") { model.addBypass("*.icloud.com") }
+                Button("App Store *.mzstatic.com") { model.addBypass("*.mzstatic.com") }
+            }
+            .fixedSize()
+        }
+        .padding(12)
+    }
+}
+
+private struct RuleEditor: View {
+    @EnvironmentObject private var model: AppModel
+    @Binding var rule: RewriteRule
+    @State private var testURL = ""
+
+    var body: some View {
+        Form {
+            Section {
+                HStack {
+                    TextField("名称", text: $rule.name)
+                    Toggle("启用", isOn: $rule.enabled).toggleStyle(.switch)
+                }
+            }
+            Section {
+                Picker("方法", selection: method) {
+                    Text("任意").tag("")
+                    ForEach(["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"], id: \.self) { Text($0).tag($0) }
+                }
+                TextField("主机", text: $rule.hostPattern, prompt: Text(rule.useRegex ? "如 ^api\\.(dev|prod)\\.com$" : "如 *.example.com，留空表示全部"))
+                    .font(.system(.body, design: .monospaced))
+                TextField("路径", text: $rule.pathPattern, prompt: Text(rule.useRegex ? "如 ^/v\\d+/user" : "如 /api/*，留空表示全部"))
+                    .font(.system(.body, design: .monospaced))
+                Toggle("使用正则表达式", isOn: $rule.useRegex)
+                HStack {
+                    TextField("测试", text: $testURL, prompt: Text("粘贴一个 URL 看是否命中"))
+                        .font(.system(.body, design: .monospaced))
+                    if !testURL.isEmpty {
+                        let hit = testHit
+                        Label(hit ? "命中" : "不命中", systemImage: hit ? "checkmark.circle.fill" : "xmark.circle")
+                            .foregroundStyle(hit ? .green : .secondary)
+                    }
+                }
+            } header: {
+                Text("匹配")
+            } footer: {
+                Text("同类规则从上到下依次生效。正则模式下路径包含查询参数。")
+                    .foregroundStyle(.secondary)
+            }
+
+            switch rule.kind {
+            case .rewrite: rewriteSections
+            case .mapLocal: mapLocalSections
+            case .mapRemote: mapRemoteSections
+            case .breakpoint: breakpointSection
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    // MARK: Rewrite
+
+    @ViewBuilder
+    private var rewriteSections: some View {
+        Section("请求") {
+            LabeledContent("设置头") { HeaderRowsField(headers: $rule.requestHeaderSet) }
+            NamesField(title: "删除头", names: $rule.requestHeaderRemove, prompt: "逗号分隔，如 Cookie, Authorization")
+            LabeledContent("设置 URL 参数") { HeaderRowsField(headers: $rule.queryParamSet, namePlaceholder: "参数名") }
+            NamesField(title: "删除 URL 参数", names: $rule.queryParamRemove, prompt: "逗号分隔，如 token, sign")
+            Toggle("整体替换正文", isOn: bodyOn(\.requestBody))
+            if rule.requestBody != nil {
+                TextField("Content-Type", text: optional(\.requestContentType), prompt: Text("可空"))
+                CodeTextView(text: bodyText(\.requestBody), editable: true)
+                    .frame(minHeight: 90)
+            } else {
+                ReplacementList(items: $rule.requestBodyReplacements)
+            }
+            Toggle("同时在请求处断点", isOn: $rule.breakOnRequest)
+        }
+        Section("响应") {
+            TextField("只处理状态码", text: $rule.statusMatch, prompt: Text("如 200、4xx，留空表示全部"))
+            TextField("改状态码为", text: status, prompt: Text("留空表示不改"))
+            LabeledContent("设置头") { HeaderRowsField(headers: $rule.responseHeaderSet) }
+            NamesField(title: "删除头", names: $rule.responseHeaderRemove, prompt: "逗号分隔，如 Cache-Control")
+            Toggle("整体替换正文", isOn: bodyOn(\.responseBody))
+            if rule.responseBody != nil {
+                TextField("Content-Type", text: optional(\.responseContentType), prompt: Text("可空"))
+                CodeTextView(text: bodyText(\.responseBody), editable: true)
+                    .frame(minHeight: 110)
+            } else {
+                ReplacementList(items: $rule.responseBodyReplacements)
+            }
+            Toggle("同时在响应处断点", isOn: $rule.breakOnResponse)
+        }
+    }
+
+    // MARK: Map Local
+
+    @ViewBuilder
+    private var mapLocalSections: some View {
+        Section {
+            Picker("来源", selection: localSource) {
+                Text("本地文件").tag(true)
+                Text("直接填写").tag(false)
+            }
+            .pickerStyle(.segmented)
+            if rule.localFilePath != nil {
+                HStack {
+                    TextField("文件", text: optional(\.localFilePath), prompt: Text("/path/to/mock.json"))
+                        .font(.system(.body, design: .monospaced))
+                    Button("选择…") { model.chooseLocalFile(for: rule.id) }
+                    if let path = rule.localFilePath, !path.isEmpty {
+                        Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+                        Button("打开") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+                    }
+                }
+                Text("每次请求都会重新读文件，改完保存就生效。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                CodeTextView(text: bodyText(\.responseBody), editable: true)
+                    .frame(minHeight: 140)
+            }
+        } header: {
+            Text("响应内容")
+        }
+        Section("响应头") {
+            TextField("状态码", text: status, prompt: Text("默认 200"))
+            TextField("Content-Type", text: optional(\.responseContentType), prompt: Text("留空按文件扩展名判断"))
+            LabeledContent("额外的头") { HeaderRowsField(headers: $rule.responseHeaderSet) }
+        }
+    }
+
+    // MARK: Map Remote
+
+    @ViewBuilder
+    private var mapRemoteSections: some View {
+        Section {
+            Picker("协议", selection: $rule.remoteScheme) {
+                Text("保持不变").tag("")
+                Text("http").tag("http")
+                Text("https").tag("https")
+            }
+            TextField("主机", text: $rule.remoteHost, prompt: Text("如 staging.example.com，留空不变"))
+                .font(.system(.body, design: .monospaced))
+            TextField("端口", text: remotePort, prompt: Text("留空用协议默认端口"))
+            TextField("路径", text: $rule.remotePath, prompt: Text("如 /v2/user，留空不变；原查询参数会保留"))
+                .font(.system(.body, design: .monospaced))
+            LabeledContent("转发到", value: rule.remoteSummary)
+                .font(.system(.body, design: .monospaced))
+        } header: {
+            Text("目标")
+        } footer: {
+            Text("Host 头会改成新主机。列表里这类请求带 Remote 标记。")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Breakpoint
+
+    private var breakpointSection: some View {
+        Section {
+            Toggle("请求发出前暂停", isOn: $rule.breakOnRequest)
+            Toggle("响应返回前暂停", isOn: $rule.breakOnResponse)
+            TextField("只在这些状态码时暂停响应", text: $rule.statusMatch, prompt: Text("如 5xx，留空表示全部"))
+        } header: {
+            Text("断点")
+        } footer: {
+            Text("暂停时主窗口会自动选中这条请求，你可以改头部、正文、状态码后放行（⌘↩），或丢弃（⌘⌫）。120 秒不处理会自动放行。")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Bindings
+
+    private var testHit: Bool {
+        let raw = testURL.trimmingCharacters(in: .whitespaces)
+        let text = raw.contains("://") ? raw : "https://" + raw
+        guard let components = URLComponents(string: text), let host = components.host else { return false }
+        var path = components.percentEncodedPath.isEmpty ? "/" : components.percentEncodedPath
+        if let query = components.percentEncodedQuery { path += "?" + query }
+        var probe = rule
+        probe.enabled = true
+        let verb = rule.method.flatMap { $0.isEmpty ? nil : $0 } ?? "GET"
+        return RuleEngine.matches(probe, method: verb, host: host, path: path)
+    }
+
+    private var method: Binding<String> {
+        Binding(get: { rule.method ?? "" }, set: { rule.method = $0.isEmpty ? nil : $0 })
+    }
+
+    private func bodyOn(_ keyPath: WritableKeyPath<RewriteRule, String?>) -> Binding<Bool> {
+        Binding(get: { rule[keyPath: keyPath] != nil }, set: { rule[keyPath: keyPath] = $0 ? (rule[keyPath: keyPath] ?? "") : nil })
+    }
+
+    private func bodyText(_ keyPath: WritableKeyPath<RewriteRule, String?>) -> Binding<String> {
+        Binding(get: { rule[keyPath: keyPath] ?? "" }, set: { rule[keyPath: keyPath] = $0 })
+    }
+
+    private func optional(_ keyPath: WritableKeyPath<RewriteRule, String?>) -> Binding<String> {
+        Binding(get: { rule[keyPath: keyPath] ?? "" }, set: { rule[keyPath: keyPath] = $0.isEmpty ? nil : $0 })
+    }
+
+    private var localSource: Binding<Bool> {
+        Binding(
+            get: { rule.localFilePath != nil },
+            set: { useFile in
+                if useFile {
+                    rule.localFilePath = rule.localFilePath ?? ""
+                } else {
+                    rule.localFilePath = nil
+                    rule.responseBody = rule.responseBody ?? ""
+                }
+            }
+        )
+    }
+
+    private var status: Binding<String> {
+        Binding(
+            get: { rule.statusOverride.map(String.init) ?? "" },
+            set: { rule.statusOverride = Int($0.trimmingCharacters(in: .whitespaces)) }
+        )
+    }
+
+    private var remotePort: Binding<String> {
+        Binding(
+            get: { rule.remotePort.map(String.init) ?? "" },
+            set: { rule.remotePort = Int($0.trimmingCharacters(in: .whitespaces)) }
+        )
+    }
+}
+
+private struct ReplacementList: View {
+    @Binding var items: [BodyReplacement]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("正文查找替换（自动处理 gzip/br 压缩）")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ForEach($items) { $item in
+                HStack(spacing: 6) {
+                    TextField("查找", text: $item.find)
+                    Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                    TextField("替换为", text: $item.replace)
+                    Toggle("正则", isOn: $item.regex).toggleStyle(.checkbox)
+                    Button {
+                        items.removeAll { $0.id == item.id }
+                    } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                }
+                .font(.system(.callout, design: .monospaced))
+                .textFieldStyle(.roundedBorder)
+            }
+            Button {
+                items.append(BodyReplacement())
+            } label: { Label("添加替换", systemImage: "plus") }
+                .buttonStyle(.borderless)
+        }
+    }
+}
+
+/// Keeps its own rows while editing so focus and empty/disabled rows survive; writes back clean headers.
+private struct HeaderRowsField: View {
+    @Binding var headers: [Header]
+    var namePlaceholder = "名称"
+    @State private var rows: [EditableRow] = []
+    @State private var loaded = false
+
+    var body: some View {
+        RowEditor(rows: $rows, namePlaceholder: namePlaceholder) {
+            headers = EditableRow.headers(rows)
+        }
+        .onAppear {
+            guard !loaded else { return }
+            rows = EditableRow.rows(headers)
+            loaded = true
+        }
+    }
+}
+
+/// Comma separated names edited as free text.
+private struct NamesField: View {
+    var title: String
+    @Binding var names: [String]
+    var prompt: String
+    @State private var text = ""
+    @State private var loaded = false
+
+    var body: some View {
+        TextField(title, text: $text, prompt: Text(prompt))
+            .onAppear {
+                guard !loaded else { return }
+                text = names.joined(separator: ", ")
+                loaded = true
+            }
+            .onChange(of: text) { _, value in
+                names = value.split(whereSeparator: { $0 == "," || $0 == "，" || $0.isNewline })
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+            }
+    }
+}

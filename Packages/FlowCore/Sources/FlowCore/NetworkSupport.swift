@@ -1,0 +1,49 @@
+import Foundation
+
+enum LANAddress {
+    static func primaryIPv4() -> String? {
+        var pointer: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&pointer) == 0, let first = pointer else { return nil }
+        defer { freeifaddrs(first) }
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        var fallback: String?
+        while let current = cursor {
+            let flags = Int32(current.pointee.ifa_flags)
+            let name = String(cString: current.pointee.ifa_name)
+            if let address = current.pointee.ifa_addr,
+               address.pointee.sa_family == UInt8(AF_INET),
+               (flags & IFF_UP) != 0,
+               (flags & IFF_LOOPBACK) == 0 {
+                var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                let length = socklen_t(address.pointee.sa_len)
+                if getnameinfo(address, length, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
+                    let ip = String(cString: host)
+                    if name == "en0" { return ip }
+                    if fallback == nil { fallback = ip }
+                }
+            }
+            cursor = current.pointee.ifa_next
+        }
+        return fallback
+    }
+}
+
+final class BonjourAdvertiser: NSObject, NetServiceDelegate {
+    private var service: NetService?
+
+    func start(port: Int) {
+        DispatchQueue.main.async {
+            let service = NetService(domain: "local.", type: "_flowkit._tcp.", name: "Flowkit", port: Int32(port))
+            service.delegate = self
+            service.publish()
+            self.service = service
+        }
+    }
+
+    func stop() {
+        DispatchQueue.main.async {
+            self.service?.stop()
+            self.service = nil
+        }
+    }
+}
