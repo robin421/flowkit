@@ -26,3 +26,17 @@ jobs:
           xcodebuild -project Flowkit.xcodeproj -scheme FlowkitIOS -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 20
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Apps/FlowkitAndroid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Unit tests and debug build
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug

@@ -135,6 +135,8 @@ final class ProxyRuntime: @unchecked Sendable {
     private let rules = OSAllocatedUnfairLock(initialState: [RewriteRule]())
     private let bypass = OSAllocatedUnfairLock(initialState: [String]())
     private let listenPort = OSAllocatedUnfairLock(initialState: 0)
+    /// Phone addresses that proved the pairing token; their proxy requests skip Basic auth.
+    private let paired = OSAllocatedUnfairLock(initialState: Set<String>())
 
     init(hub: SessionHub, breakpoints: BreakpointCenter, authority: CertificateAuthority, configuration: ProxyConfiguration) {
         self.hub = hub
@@ -146,6 +148,14 @@ final class ProxyRuntime: @unchecked Sendable {
     func update(rules: [RewriteRule], bypassHosts: [String]) {
         self.rules.withLock { $0 = rules }
         bypass.withLock { $0 = bypassHosts }
+    }
+
+    func pair(_ address: String) {
+        _ = paired.withLock { $0.insert(address) }
+    }
+
+    func isPaired(_ address: String) -> Bool {
+        paired.withLock { $0.contains(address) }
     }
 
     func setListenPort(_ port: Int) {
@@ -758,11 +768,24 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
                 phase = .closed
                 return true
             }
+            pairRemote(context)
             let accept = WebSocketFrames.acceptKey(key)
             let response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: \(accept)\r\n\r\n"
             write(Data(response.utf8), context: context)
             runtime.hub.addSocket(context.channel)
             phase = .websocket
+            return true
+        }
+        if route == "/flowkit/pair" {
+            let accepted = tokenAccepted(request, path: path, context: context)
+            if accepted { pairRemote(context) }
+            if (request.value("Accept") ?? "").lowercased().contains("application/json") {
+                write(pairJSON(accepted), context: context)
+            } else {
+                write(plain(accepted ? 200 : 401, pairPage(accepted: accepted, path: path), type: "text/html; charset=utf-8"), context: context)
+            }
+            context.close(promise: nil)
+            phase = .closed
             return true
         }
         if route == "/flowkit/ca.cer" {
@@ -782,6 +805,65 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
         context.close(promise: nil)
         phase = .closed
         return true
+    }
+
+    private func pairRemote(_ context: ChannelHandlerContext) {
+        guard !runtime.configuration.password.isEmpty,
+              let address = context.channel.remoteAddress?.ipAddress else { return }
+        runtime.pair(address)
+    }
+
+    private static var macName: String {
+        let name = ProcessInfo.processInfo.hostName
+        return name.hasSuffix(".local") ? String(name.dropLast(6)) : name
+    }
+
+    private func pairJSON(_ accepted: Bool) -> Data {
+        let object: [String: Any] = accepted
+            ? ["ok": true, "name": Self.macName, "port": runtime.currentListenPort(), "username": runtime.configuration.username]
+            : ["ok": false, "error": "配对口令不对，请在 Mac 上重新扫码。"]
+        let body = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
+        return HTTPCodec.encodeResponse(
+            status: accepted ? 200 : 401,
+            headers: [
+                Header(name: "Content-Type", value: "application/json; charset=utf-8"),
+                Header(name: "Connection", value: "close"),
+            ],
+            body: body
+        )
+    }
+
+    /// Landing page for a phone camera that scanned the pairing QR code.
+    private func pairPage(accepted: Bool, path: String) -> String {
+        let style = "font-family:-apple-system,Roboto,sans-serif;max-width:40rem;margin:2rem auto;line-height:1.6;padding:0 1rem"
+        guard accepted else {
+            return """
+            <!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Flowkit 配对</title>
+            <body style="\(style)"><h1>配对失败</h1><p>配对口令不对或已经换过。请在 Mac 的 Flowkit 里点「手机」，重新扫码。</p></body></html>
+            """
+        }
+        let address = LANAddress.primaryIPv4() ?? "这台 Mac 的局域网 IP"
+        let port = runtime.currentListenPort()
+        let query = path.split(separator: "?", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
+        let deepLink = "intent://pair?\(query)&host=\(address)&port=\(port)#Intent;scheme=flowkit;package=dev.flowkit.android;end"
+        let button = "display:inline-block;padding:.7rem 1.2rem;border-radius:999px;background:#111;color:#fff;text-decoration:none;font-weight:600"
+        return """
+        <!doctype html>
+        <html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Flowkit 配对</title>
+        <body style="\(style)">
+        <h1>已和 Mac 配对</h1>
+        <p>这台手机经过 Flowkit 代理时不用再填用户名和密码。</p>
+        <h2>Android</h2>
+        <p><a style="\(button)" href="\(deepLink)">在 Flowkit App 中打开</a></p>
+        <p>App 会自动连接 Mac、开启抓包，并引导你安装 <a href="/flowkit/ca.cer">Flowkit CA 证书</a>。</p>
+        <h2>iPhone / iPad</h2>
+        <ol>
+        <li>点这里安装 <a href="/flowkit/ca.cer">Flowkit CA</a>，到 设置 → 通用 → VPN 与设备管理 安装描述文件。</li>
+        <li>设置 → 通用 → 关于本机 → 证书信任设置，打开 Flowkit CA 的完全信任。</li>
+        <li>设置 → 无线局域网 → 当前网络 → 配置代理 → 手动，服务器填 \(address)，端口填 \(port)，不用打开认证。</li>
+        </ol>
+        </body></html>
+        """
     }
 
     private func installPage() -> String {
@@ -898,6 +980,7 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
 
     private func authorized(_ request: RawRequest, context: ChannelHandlerContext) -> Bool {
         if isLoopback(context.channel) && !runtime.configuration.requireLoopbackAuth { return true }
+        if let address = context.channel.remoteAddress?.ipAddress, runtime.isPaired(address) { return true }
         guard !runtime.configuration.password.isEmpty else { return false }
         return HTTPCodec.basicMatches(
             header: request.value("Proxy-Authorization"),

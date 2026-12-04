@@ -1,0 +1,43 @@
+### curl
+curl \
+  -X POST \
+  'https://api.shop.dev/v1/cart/items' \
+  -H 'User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15' \
+  -H 'Accept: application/json' \
+  -H 'Cookie: sid=8f2c1e; theme=dark; ab=b' \
+  -H 'Content-Type: application/json' \
+  --data-raw '{"sku":"A-1001","qty":1}'
+### httpie
+printf %s '{"sku":"A-1001","qty":1}' | http POST 'https://api.shop.dev/v1/cart/items' 'User-Agent:Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15' 'Accept:application/json' 'Cookie:sid=8f2c1e; theme=dark; ab=b' 'Content-Type:application/json'
+### fetch
+await fetch("https://api.shop.dev/v1/cart/items", {
+  method: "POST",
+  headers: {
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15",
+    "Accept": "application/json",
+    "Cookie": "sid=8f2c1e; theme=dark; ab=b",
+    "Content-Type": "application/json",
+  },
+  body: "{\"sku\":\"A-1001\",\"qty\":1}",
+});
+### python
+import requests
+
+headers = {
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15",
+    "Accept": "application/json",
+    "Cookie": "sid=8f2c1e; theme=dark; ab=b",
+    "Content-Type": "application/json",
+}
+data = "{\"sku\":\"A-1001\",\"qty\":1}"
+response = requests.request("POST", "https://api.shop.dev/v1/cart/items", headers=headers, data=data.encode("utf-8"))
+print(response.status_code, response.text)
+### swift
+var request = URLRequest(url: URL(string: "https://api.shop.dev/v1/cart/items")!)
+request.httpMethod = "POST"
+request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+request.setValue("application/json", forHTTPHeaderField: "Accept")
+request.setValue("sid=8f2c1e; theme=dark; ab=b", forHTTPHeaderField: "Cookie")
+request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+request.httpBody = Data("{\"sku\":\"A-1001\",\"qty\":1}".utf8)
+let (data, response) = try await URLSession.shared.data(for: request)
