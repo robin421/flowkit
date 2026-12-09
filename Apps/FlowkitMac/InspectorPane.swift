@@ -177,7 +177,7 @@ struct OverviewHeader: View {
         HStack(spacing: 6) {
             Button {
                 model.addMapLocal(for: flow)
-                openWindow(id: "rules")
+                model.navigate(.rules)
             } label: { Label("一键 Mock", systemImage: "doc.badge.gearshape") }
                 .buttonStyle(.borderedProminent)
                 .tint(FlowColors.teal)

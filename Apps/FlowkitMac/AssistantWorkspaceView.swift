@@ -74,24 +74,9 @@ struct AssistantWorkspaceView: View {
     private var environmentHealthCard: some View {
         InsetGroupedCard(padding: 13) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Text("连接与环境")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(FlowColors.inkSecondary)
-                    Spacer()
-                    if model.running {
-                        HStack(spacing: 5) {
-                            Circle().fill(FlowColors.green).frame(width: 7, height: 7)
-                            Text("代理 :\(model.activePort)")
-                                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                .foregroundStyle(FlowColors.green)
-                        }
-                    } else {
-                        Text("代理待机")
-                            .font(.system(size: 11))
-                            .foregroundStyle(FlowColors.inkTertiary)
-                    }
-                }
+                Text("准备工作")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(FlowColors.inkSecondary)
 
                 // Phone & VPN status row
                 HStack(spacing: 10) {
@@ -111,8 +96,8 @@ struct AssistantWorkspaceView: View {
                             .lineLimit(1)
                     }
                     Spacer()
-                    Button(model.running && model.allowLAN ? "手机设置" : "连手机") {
-                        model.showPhone = true
+                    Button(model.phoneStatus.activeProxyPhones.isEmpty ? "连接手机" : "查看") {
+                        model.navigate(.phone)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -181,7 +166,7 @@ struct AssistantWorkspaceView: View {
         if let paired = model.phoneStatus.pairedAddresses.first {
             return "已配对手机 (\(paired))"
         }
-        return "点右侧扫码连接手机"
+        return "手机还没连上"
     }
 
     private var recordingCard: some View {
@@ -451,9 +436,9 @@ struct AssistantWorkspaceView: View {
                             .buttonStyle(.borderedProminent)
 
                             Button {
-                                model.showPhone = true
+                                model.navigate(.phone)
                             } label: {
-                                Label("手机扫码连接指引", systemImage: "qrcode")
+                                Label("连接手机", systemImage: "qrcode")
                                     .font(.system(size: 13, weight: .medium))
                                     .padding(.horizontal, 4)
                                     .padding(.vertical, 4)

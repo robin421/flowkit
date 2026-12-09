@@ -9,19 +9,21 @@
 /* Begin PBXBuildFile section */
 		08E10D7002DDD5DD59E20015 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFFC3FD1BA30A19938242CE9 /* ContentView.swift */; };
 		0C777F61D25B26F975265FBE /* FlowkitIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A51A5BAF32DA758492A843C /* FlowkitIOSApp.swift */; };
-		12F95FDB3C9B706B50F352AE /* PhoneSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54D3B1C9A56D21260BC3BEC4 /* PhoneSheet.swift */; };
+		11873990C5AEF4C69DBF4E46 /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C6CC552FD6163995D41A8E /* SetupView.swift */; };
 		1623EA7A59C35A9348901B5E /* InspectorPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8F6CF243CD6D845C87E151 /* InspectorPane.swift */; };
 		1D96BFA2BB19721016B29387 /* IOSOnboardingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF546BE98354263C1E1053C7 /* IOSOnboardingSheet.swift */; };
 		1EF1E9E686E5527A17293103 /* AssistantWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 410276AA732AD00C83F60A1A /* AssistantWorkspaceView.swift */; };
 		25F290EB99E80518ED3F5B89 /* FlowCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1E869E1D8E0BE8951B2E7703 /* FlowCore */; };
 		268614470E3CA512FB3FCF9F /* IOSModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFC8FAE708BDD2EBF3CEF11C /* IOSModel.swift */; };
 		2C1648635D788E454B1BF432 /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78161860A862BDD28A8E0581 /* DesignTokens.swift */; };
+		2C6F8107DAD222E2B4F1786B /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C6CC552FD6163995D41A8E /* SetupView.swift */; };
+		2D3379D0070373C457404BB9 /* RulesWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F3B2735DB1C8659A2D2BAA1 /* RulesWorkspace.swift */; };
+		3498D67A2CCEA2D8873C6770 /* SetupCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35F5493C316B26AC2ACA0243 /* SetupCards.swift */; };
 		36A518E19EEA6FC15B960734 /* MCPSetupSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65A661F74250A1232C07498C /* MCPSetupSheet.swift */; };
 		393B6AFAA9BA6C12397A6184 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFFC3FD1BA30A19938242CE9 /* ContentView.swift */; };
 		3A6DDA3AE676AB9B35D2A2AD /* AppModel+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51D153C4FDDC08160BA3DE2F /* AppModel+Actions.swift */; };
 		40B029A3AA9794C77CB208E0 /* IOSDesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43C0BD0CD1682AFBEE2CEBE6 /* IOSDesignTokens.swift */; };
 		4161F49C8A1BFD041ACE768A /* FlowkitMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 730A697E59BC6102988269EC /* FlowkitMacApp.swift */; };
-		423A701AD2E1C4D1D9B93C43 /* PhoneSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54D3B1C9A56D21260BC3BEC4 /* PhoneSheet.swift */; };
 		430D148706BAF51C0D45BBBC /* IOSRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D46F9F1481FA930B9E05C5C /* IOSRootView.swift */; };
 		4E15C219578C2BB21FCF502F /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EC6963D4C6A90343FBBE15B /* main.swift */; };
 		54D7C554AC2B44BCB037BAB8 /* PhoneQXImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6DBA9D3A2BA7DD31C277373 /* PhoneQXImportSheet.swift */; };
@@ -41,18 +43,20 @@
 		9A5457BD75C313A1551E745B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EB627655D0925F7AE738B95F /* Assets.xcassets */; };
 		A08144E8939306C1313AA0E2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B8EDFA571F7E5E22A78A76B8 /* Assets.xcassets */; };
 		A0F7C9D7A8CE6CF41108EE16 /* IOSScanSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4930D61036EC5B6DA13227C5 /* IOSScanSheet.swift */; };
+		A2E6B78D9EC87AF243E138D1 /* SetupCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35F5493C316B26AC2ACA0243 /* SetupCards.swift */; };
 		A48577B09C1A88100FF9A42A /* ManualProxySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC337BD55E619D49B878E1C /* ManualProxySheet.swift */; };
 		A58BC02665C01385CE036816 /* SystemProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F6E42933D3CBAD85266A3F /* SystemProxy.swift */; };
 		BB54BA395A3FEBDAB0F3E776 /* MCPSetupSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65A661F74250A1232C07498C /* MCPSetupSheet.swift */; };
-		C08C52665D74C26887595738 /* RulesWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 584767F6F8D4D2F8D56686AF /* RulesWindow.swift */; };
+		BC67B797DAA4286BB734D4B2 /* PhoneConnectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96D23183DD2E3B9004A4B95 /* PhoneConnectView.swift */; };
 		C0F44CA3DFC55727EC0B4F0D /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78161860A862BDD28A8E0581 /* DesignTokens.swift */; };
 		C11809C2BC28E0CC1DB35715 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65261EFF42FAE05A8A7F28E3 /* AppModel.swift */; };
+		C5FD15A29006B0BE594F2F9F /* RulesWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F3B2735DB1C8659A2D2BAA1 /* RulesWorkspace.swift */; };
 		C85DDF7FDE5A02FFF60B429D /* AppModel+Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0F9F8C9DE22A3BA101C0E1 /* AppModel+Assistant.swift */; };
+		CAC4C10C6B00CEE8F0AB3D68 /* PhoneConnectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96D23183DD2E3B9004A4B95 /* PhoneConnectView.swift */; };
 		CCBE629D2A6D4FAF963601F6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EB627655D0925F7AE738B95F /* Assets.xcassets */; };
 		D4F131ED35B740C77AD26F1D /* PhoneQXImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6DBA9D3A2BA7DD31C277373 /* PhoneQXImportSheet.swift */; };
 		E434426FECDD4727FC8362B9 /* AssistantWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 410276AA732AD00C83F60A1A /* AssistantWorkspaceView.swift */; };
 		EB684C95A98DFBD420FD9A81 /* InspectorPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8F6CF243CD6D845C87E151 /* InspectorPane.swift */; };
-		F05CB57BC21C980D4A47DB76 /* RulesWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 584767F6F8D4D2F8D56686AF /* RulesWindow.swift */; };
 		F7906175D87907A29C40E97A /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAD5F66B9B506B7A6D954F93 /* Components.swift */; };
 		F8B9CCD7E9494E0C8B6F2807 /* FlowkitMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 730A697E59BC6102988269EC /* FlowkitMacApp.swift */; };
 		F9B6B0752694B72D24EDE433 /* ComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09DB55EC1620EB25BD434227 /* ComposerView.swift */; };
@@ -77,6 +81,7 @@
 		09DB55EC1620EB25BD434227 /* ComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerView.swift; sourceTree = "<group>"; };
 		0D46F9F1481FA930B9E05C5C /* IOSRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSRootView.swift; sourceTree = "<group>"; };
 		216126783494C82AEC89791B /* FlowkitMCP */ = {isa = PBXFileReference; includeInIndex = 0; path = FlowkitMCP; sourceTree = BUILT_PRODUCTS_DIR; };
+		35F5493C316B26AC2ACA0243 /* SetupCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupCards.swift; sourceTree = "<group>"; };
 		3A51A5BAF32DA758492A843C /* FlowkitIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowkitIOSApp.swift; sourceTree = "<group>"; };
 		3EC6963D4C6A90343FBBE15B /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		410276AA732AD00C83F60A1A /* AssistantWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantWorkspaceView.swift; sourceTree = "<group>"; };
@@ -85,15 +90,16 @@
 		4930D61036EC5B6DA13227C5 /* IOSScanSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSScanSheet.swift; sourceTree = "<group>"; };
 		4C0F9F8C9DE22A3BA101C0E1 /* AppModel+Assistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Assistant.swift"; sourceTree = "<group>"; };
 		51D153C4FDDC08160BA3DE2F /* AppModel+Actions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Actions.swift"; sourceTree = "<group>"; };
-		54D3B1C9A56D21260BC3BEC4 /* PhoneSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSheet.swift; sourceTree = "<group>"; };
 		54D864713A36F40B742A3E01 /* FlowkitMacStore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FlowkitMacStore.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		584767F6F8D4D2F8D56686AF /* RulesWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesWindow.swift; sourceTree = "<group>"; };
+		58C6CC552FD6163995D41A8E /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
 		65261EFF42FAE05A8A7F28E3 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		65A661F74250A1232C07498C /* MCPSetupSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPSetupSheet.swift; sourceTree = "<group>"; };
 		730A697E59BC6102988269EC /* FlowkitMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowkitMacApp.swift; sourceTree = "<group>"; };
 		78161860A862BDD28A8E0581 /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokens.swift; sourceTree = "<group>"; };
+		7F3B2735DB1C8659A2D2BAA1 /* RulesWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesWorkspace.swift; sourceTree = "<group>"; };
 		96F6E42933D3CBAD85266A3F /* SystemProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemProxy.swift; sourceTree = "<group>"; };
 		9B4B7626DEA083D2D1BE24CE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A96D23183DD2E3B9004A4B95 /* PhoneConnectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneConnectView.swift; sourceTree = "<group>"; };
 		B8EDFA571F7E5E22A78A76B8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BAD5F66B9B506B7A6D954F93 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		BE1E9617B47CCC28D5630641 /* FlowkitIOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FlowkitIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -217,9 +223,11 @@
 				ED8AC889DF2874623602DE8C /* MCPBridgeServer.swift */,
 				65A661F74250A1232C07498C /* MCPSetupSheet.swift */,
 				06934D96D5151F9BCB3AF0D8 /* Onboarding.swift */,
+				A96D23183DD2E3B9004A4B95 /* PhoneConnectView.swift */,
 				F6DBA9D3A2BA7DD31C277373 /* PhoneQXImportSheet.swift */,
-				54D3B1C9A56D21260BC3BEC4 /* PhoneSheet.swift */,
-				584767F6F8D4D2F8D56686AF /* RulesWindow.swift */,
+				7F3B2735DB1C8659A2D2BAA1 /* RulesWorkspace.swift */,
+				35F5493C316B26AC2ACA0243 /* SetupCards.swift */,
+				58C6CC552FD6163995D41A8E /* SetupView.swift */,
 				96F6E42933D3CBAD85266A3F /* SystemProxy.swift */,
 			);
 			path = FlowkitMac;
@@ -457,9 +465,11 @@
 				36A518E19EEA6FC15B960734 /* MCPSetupSheet.swift in Sources */,
 				A48577B09C1A88100FF9A42A /* ManualProxySheet.swift in Sources */,
 				5AEA87FEA37B48C2B809EC82 /* Onboarding.swift in Sources */,
+				BC67B797DAA4286BB734D4B2 /* PhoneConnectView.swift in Sources */,
 				54D7C554AC2B44BCB037BAB8 /* PhoneQXImportSheet.swift in Sources */,
-				12F95FDB3C9B706B50F352AE /* PhoneSheet.swift in Sources */,
-				C08C52665D74C26887595738 /* RulesWindow.swift in Sources */,
+				2D3379D0070373C457404BB9 /* RulesWorkspace.swift in Sources */,
+				A2E6B78D9EC87AF243E138D1 /* SetupCards.swift in Sources */,
+				11873990C5AEF4C69DBF4E46 /* SetupView.swift in Sources */,
 				A58BC02665C01385CE036816 /* SystemProxy.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -483,9 +493,11 @@
 				BB54BA395A3FEBDAB0F3E776 /* MCPSetupSheet.swift in Sources */,
 				7C0BAEBDE08CBC84CB1C1B62 /* ManualProxySheet.swift in Sources */,
 				98B7E91D6F7BA47731DF2557 /* Onboarding.swift in Sources */,
+				CAC4C10C6B00CEE8F0AB3D68 /* PhoneConnectView.swift in Sources */,
 				D4F131ED35B740C77AD26F1D /* PhoneQXImportSheet.swift in Sources */,
-				423A701AD2E1C4D1D9B93C43 /* PhoneSheet.swift in Sources */,
-				F05CB57BC21C980D4A47DB76 /* RulesWindow.swift in Sources */,
+				C5FD15A29006B0BE594F2F9F /* RulesWorkspace.swift in Sources */,
+				3498D67A2CCEA2D8873C6770 /* SetupCards.swift in Sources */,
+				2C6F8107DAD222E2B4F1786B /* SetupView.swift in Sources */,
 				64D92B6C65DABA06F78AE983 /* SystemProxy.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

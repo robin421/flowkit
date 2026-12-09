@@ -265,19 +265,9 @@ extension AppModel {
     @discardableResult
     func ensureLANServingForMobileImport() async -> (host: String, port: Int) {
         if !demoMode {
-            let needsRestartForLAN = running && !allowLAN
-            if !allowLAN {
-                allowLAN = true
-            }
-            if password.isEmpty {
-                await updateCredentials()
-            }
-            if needsRestartForLAN {
-                await stop()
-                await start()
-            } else if !running {
-                await start()
-            }
+            // setAllowLAN restarts a running proxy and keeps the Mac system proxy pointed at it.
+            if !allowLAN { await setAllowLAN(true) }
+            if !running { await start() }
             pushRuntime()
         }
         let host = LANAddress.primaryIPv4() ?? "127.0.0.1"

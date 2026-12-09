@@ -4,39 +4,35 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.openWindow) private var openWindow
-    @State private var showFilters = false
     @State private var dropTargeted = false
 
     var body: some View {
-        Group {
-            if model.uiMode == .assistant {
-                AssistantWorkspaceView()
-            } else {
-                NavigationSplitView {
-                    SidebarView()
-                        .navigationSplitViewColumnWidth(min: 200, ideal: 236, max: 320)
-                } detail: {
-                    HSplitView {
-                        FlowListView()
-                            .frame(minWidth: 420, idealWidth: 660, maxWidth: .infinity)
-                            .layoutPriority(1)
-                        InspectorPane()
-                            .frame(minWidth: 400, idealWidth: 560, maxWidth: .infinity)
-                    }
-                    .background(FlowColors.canvas)
-                }
-                .searchable(text: $model.search, placement: .toolbar, prompt: "搜索域名、路径、状态码…")
-                .searchScopes($model.searchScope) {
-                    ForEach(SearchScope.allCases) { Text($0.rawValue).tag($0) }
-                }
-            }
+        // One window frame for every feature: the sidebar, toolbar and status bar never change;
+        // only the detail area follows the sidebar selection.
+        NavigationSplitView {
+            SidebarView()
+                .navigationSplitViewColumnWidth(min: 200, ideal: 236, max: 320)
+        } detail: {
+            detail
+                .background(FlowColors.canvas)
         }
-        .navigationTitle(model.uiMode == .assistant ? "Flowkit · AI 规则管家" : (model.sessionName ?? "Flowkit"))
+        .searchable(text: $model.search, placement: .toolbar, prompt: "搜索域名、路径、状态码…")
+        .searchScopes($model.searchScope) {
+            ForEach(SearchScope.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .onChange(of: model.search) { _, text in
+            // Searching always means "find a request": jump to the list from any page.
+            if !text.isEmpty, !(model.sidebar?.isTraffic ?? true) { model.navigate(.all) }
+        }
+        .navigationTitle(title)
         .navigationSubtitle(subtitle)
         .toolbar { toolbar }
         .safeAreaInset(edge: .bottom, spacing: 0) { StatusBar() }
-        .sheet(isPresented: $model.showPhone) { PhoneSheet() }
+        .task {
+            // Let the sidebar list load its rows first, then select the restored page.
+            try? await Task.sleep(for: .milliseconds(150))
+            model.applyLaunchPage()
+        }
         .sheet(isPresented: $model.showOnboarding) { OnboardingView() }
         .sheet(isPresented: $model.showMCPSetup) {
             #if !APP_STORE
@@ -91,31 +87,51 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder
+    private var detail: some View {
+        switch model.sidebar ?? .all {
+        case .phone:
+            PhoneConnectView()
+        case .assistant:
+            AssistantWorkspaceView()
+        case .rules:
+            RulesWorkspace()
+        case .setup:
+            SetupView()
+        default:
+            HSplitView {
+                FlowListView()
+                    .frame(minWidth: 420, idealWidth: 660, maxWidth: .infinity)
+                    .layoutPriority(1)
+                InspectorPane()
+                    .frame(minWidth: 400, idealWidth: 560, maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var title: String {
+        let page = model.sidebar ?? .all
+        if page.isTraffic, let session = model.sessionName { return session }
+        return page.pageTitle
+    }
+
+    /// The same global status on every page.
     private var subtitle: String {
-        if model.uiMode == .assistant {
-            var parts: [String] = []
-            if let active = model.activeRecording {
-                parts.append("正在录制「\(active.name)」")
-            } else if model.running {
-                parts.append("代理运行中 · :\(model.activePort)")
-            } else {
-                parts.append("就绪")
-            }
-            if model.activeTrialBundleCount > 0 {
-                parts.append("试跑中 \(model.activeTrialBundleCount) 套")
-            }
-            if model.mcpBridgeRunning {
-                parts.append("MCP 已就绪")
-            }
-            return parts.joined(separator: " · ")
+        var parts: [String] = []
+        if let active = model.activeRecording {
+            parts.append("正在录制「\(active.name)」")
         }
         if model.running {
-            var parts = ["抓包中 · \(model.listenAddress)"]
+            parts.append("抓包中 · \(model.listenAddress)")
             if model.systemProxy { parts.append("系统代理") }
             if model.allowLAN { parts.append("手机可连") }
-            return parts.joined(separator: " · ")
+        } else {
+            parts.append(model.demoMode ? "演示数据" : "未在抓包")
         }
-        return model.demoMode ? "演示数据" : "未在抓包"
+        if model.activeTrialBundleCount > 0 {
+            parts.append("试跑中 \(model.activeTrialBundleCount) 套")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private var errorPresented: Binding<Bool> {
@@ -125,178 +141,100 @@ struct ContentView: View {
         )
     }
 
+    /// Identical on every page: capture control on the left, help on the right (search sits after it).
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .navigation) {
-            if model.uiMode == .developer {
-                // Quantumult X inspired unified capture pill + mode menu
-                HStack(spacing: 4) {
-                    Button {
-                        Task { await model.toggleQuickCapture() }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(model.running ? FlowColors.green : FlowColors.inkTertiary)
-                                .frame(width: 8, height: 8)
-                            Text(model.running ? "停止抓包" : "开始抓包")
-                                .font(.system(size: 12.5, weight: .semibold))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(
-                            (model.running ? FlowColors.green.opacity(0.14) : FlowColors.blue.opacity(0.13)),
-                            in: Capsule()
-                        )
-                        .foregroundStyle(model.running ? FlowColors.green : FlowColors.blue)
-                    }
-                    .buttonStyle(.plain)
-                    .help(model.running ? "停止抓包并还原系统代理（⌘R）" : "一键启动本地代理并接管 macOS 系统代理（⌘R）")
-
-                    Menu {
-                        Text("监听地址：\(model.listenAddress)")
-                        Divider()
-                        Button {
-                            Task {
-                                if !model.running { await model.start() }
-                                if model.running { model.setSystemProxy(!model.systemProxy) }
-                            }
-                        } label: {
-                            Label(Distribution.isAppStore ? "设置 macOS 系统代理…" : (model.systemProxy ? "关闭 macOS 系统代理（仅保留端口监听）" : "接管 macOS 系统代理"), systemImage: "network")
-                        }
-                        Button {
-                            Task { await model.setAllowLAN(!model.allowLAN) }
-                        } label: {
-                            Label(model.allowLAN ? "关闭手机局域网连接" : "允许手机局域网连接", systemImage: "iphone.radiowaves.left.and.right")
-                        }
-                        Divider()
-                        Button("配置监听端口与选项…") { model.openOnboarding(step: 2) }
-                    } label: {
-                        Image(systemName: "chevron.down.circle")
-                            .font(.system(size: 12))
-                            .foregroundStyle(FlowColors.inkSecondary)
-                    }
-                    .menuIndicator(.hidden)
-                    .help("代理模式与端口选项")
-                }
-
-                Button {
-                    model.requestClear()
-                } label: {
-                    Label("清空", systemImage: "trash")
-                }
-                .disabled(model.flows.isEmpty)
-                .help("清空记录（⌘K）")
-            } else if !Distribution.isAppStore {
-                Picker("视图模式", selection: $model.uiMode) {
-                    ForEach(AppUIMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 168)
-                .help("在极简「AI 助手」与完整「高级抓包」界面之间一键切换")
-            }
+        ToolbarItem(placement: .navigation) {
+            CaptureControl()
         }
 
-        ToolbarItemGroup(placement: .primaryAction) {
-            if model.uiMode == .developer {
-                // The AI assistant needs the MCP helper, which the App Store (sandboxed) build cannot host.
-                if !Distribution.isAppStore {
-                    Picker("视图模式", selection: $model.uiMode) {
-                        ForEach(AppUIMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 168)
-                    .help("切回极简「AI 助手」模式")
-                }
-
-                Button {
-                    showFilters.toggle()
-                } label: {
-                    Label(
-                        model.activeFilterCount > 0 ? "过滤 (\(model.activeFilterCount))" : "过滤",
-                        systemImage: model.activeFilterCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
-                    )
-                }
-                .popover(isPresented: $showFilters, arrowEdge: .bottom) { FilterPopover() }
-                .help("高级过滤条件")
-
-                Button {
-                    openWindow(id: "rules")
-                } label: {
-                    Label(
-                        model.activeRuleCount > 0 ? "规则 (\(model.activeRuleCount))" : "规则",
-                        systemImage: "wand.and.stars"
-                    )
-                }
-                .help("重写、本地 Mock、环境转发与断点（⇧⌘L）")
-
-                Button {
-                    openWindow(id: "composer")
-                } label: {
-                    Label("调试", systemImage: "paperplane")
-                }
-                .help("API 调试器（⌘E）")
-            }
-
-            if !Distribution.isAppStore {
-                Button {
-                    model.showMCPSetup = true
-                } label: {
-                    Label("AI MCP", systemImage: "cpu")
-                        .foregroundStyle(model.mcpBridgeRunning ? FlowColors.indigo : .primary)
-                }
-                .help("连接 Antigravity / Claude Code / Codex（MCP 接入向导）")
-            }
-
-            Button {
-                model.showPhone = true
-            } label: {
-                Label("手机", systemImage: model.allowLAN ? "iphone.radiowaves.left.and.right" : "iphone")
-                    .foregroundStyle(model.allowLAN ? FlowColors.teal : .primary)
-            }
-            .help("手机扫码抓包与证书指引")
-
+        ToolbarItem(placement: .primaryAction) {
             Menu {
-                if !Distribution.isAppStore {
-                    Button {
-                        model.showMCPSetup = true
-                    } label: {
-                        Label("连接 AI 工具（MCP 接入）", systemImage: "cpu")
-                    }
-                    Divider()
-                }
                 Button {
                     model.openOnboarding(step: 0)
                 } label: {
-                    Label("核心功能介绍", systemImage: "sparkles")
+                    Label("新手引导与配置…", systemImage: "sparkles")
                 }
                 Button {
-                    model.openOnboarding(step: 1)
+                    model.navigate(.phone)
+                } label: {
+                    Label("手机怎么连？", systemImage: "qrcode")
+                }
+                Button {
+                    model.navigate(.setup)
                 } label: {
                     Label(model.caTrusted == true ? "HTTPS 证书（已信任）" : "安装与信任 HTTPS 证书", systemImage: "lock.shield")
                 }
+                #if !APP_STORE
+                Divider()
                 Button {
-                    model.openOnboarding(step: 2)
+                    model.showMCPSetup = true
                 } label: {
-                    Label("本机代理与端口设置", systemImage: "network")
+                    Label("连接 AI 工具（MCP）…", systemImage: "cpu")
                 }
-                Button {
-                    model.openOnboarding(step: 3)
-                } label: {
-                    Label("手机怎么连上去", systemImage: "qrcode")
-                }
+                #endif
             } label: {
-                if model.setupIssues > 0 {
-                    Label("待配置", systemImage: "exclamationmark.circle.fill")
-                        .foregroundStyle(FlowColors.orange)
-                } else {
-                    Label("指南", systemImage: "book.closed")
-                }
+                Label("帮助", systemImage: "questionmark.circle")
             }
-            .help(model.setupIssues > 0 ? "还有 \(model.setupIssues) 项配置未完成，点击打开引导" : "新手引导、手机连接与功能介绍")
+            .help("新手引导、手机连接与证书")
+            .accessibilityLabel("帮助")
+        }
+    }
+}
+
+/// Start / stop capture pill plus the proxy options menu. Lives at the same toolbar spot on every page.
+struct CaptureControl: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button {
+                Task { await model.toggleQuickCapture() }
+            } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(model.running ? FlowColors.green : FlowColors.inkTertiary)
+                        .frame(width: 8, height: 8)
+                    Text(model.running ? "停止抓包" : "开始抓包")
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(
+                    (model.running ? FlowColors.green.opacity(0.14) : FlowColors.blue.opacity(0.13)),
+                    in: Capsule()
+                )
+                .foregroundStyle(model.running ? FlowColors.green : FlowColors.blue)
+            }
+            .buttonStyle(.plain)
+            .help(model.running ? "停止抓包并还原系统代理（⌘R）" : "一键启动本地代理并接管 macOS 系统代理（⌘R）")
+
+            Menu {
+                Text("监听地址：\(model.listenAddress)")
+                Divider()
+                Button {
+                    Task {
+                        if !model.running { await model.start() }
+                        if model.running { model.setSystemProxy(!model.systemProxy) }
+                    }
+                } label: {
+                    Label(Distribution.isAppStore ? "设置 macOS 系统代理…" : (model.systemProxy ? "关闭 macOS 系统代理（仅保留端口监听）" : "接管 macOS 系统代理"), systemImage: "network")
+                }
+                Button {
+                    Task { await model.setAllowLAN(!model.allowLAN) }
+                } label: {
+                    Label(model.allowLAN ? "关闭手机局域网连接" : "允许手机局域网连接", systemImage: "iphone.radiowaves.left.and.right")
+                }
+                Divider()
+                Button("端口与选项…") { model.navigate(.setup) }
+            } label: {
+                Image(systemName: "chevron.down.circle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(FlowColors.inkSecondary)
+            }
+            .menuIndicator(.hidden)
+            .help("代理模式与端口选项")
+            .accessibilityLabel("代理模式与端口选项")
         }
     }
 }
@@ -320,11 +258,10 @@ struct FilterPopover: View {
     }
 }
 
-// MARK: - Sidebar (Apple Native Translucent + Colored App Icon Squares)
+// MARK: - Sidebar: traffic filters + feature pages (one navigation for the whole window)
 
 struct SidebarView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.openWindow) private var openWindow
     @State private var domainQuery = ""
 
     private var filteredDomains: [DomainNode] {
@@ -338,7 +275,7 @@ struct SidebarView: View {
 
     var body: some View {
         List(selection: $model.sidebar) {
-            Section("网络活动") {
+            Section("抓包记录") {
                 sidebarRow("全部请求", symbol: "tray.full.fill", color: FlowColors.blue, tag: .all, count: model.flows.count)
                 sidebarRow("收藏", symbol: "star.fill", color: FlowColors.orange, tag: .pinned, count: model.pinned.count)
                 sidebarRow(
@@ -351,17 +288,40 @@ struct SidebarView: View {
                 sidebarRow("错误", symbol: "exclamationmark.triangle.fill", color: FlowColors.red, tag: .errors, count: model.flows.filter(\.isError).count)
             }
 
-            Section("域名") {
-                if model.domainTree.count > 8 {
-                    TextField("筛选域名…", text: $domainQuery)
-                        .textFieldStyle(.roundedBorder)
-                        .controlSize(.small)
+            Section("功能") {
+                featureRow("连接手机", symbol: "iphone.radiowaves.left.and.right", color: FlowColors.teal, tag: .phone, help: "扫码抓手机 App 的请求（⌘2）") {
+                    phoneIndicator
                 }
-                if model.domainTree.isEmpty {
-                    Text("等待抓取流量")
-                        .foregroundStyle(FlowColors.inkSecondary)
-                        .font(.callout)
-                } else {
+                // The App Store build cannot host the MCP helper the assistant needs, so it has no such page.
+                if !Distribution.isAppStore {
+                    featureRow("AI 规则助手", symbol: "sparkles", color: FlowColors.purple, tag: .assistant, help: "录制 App 操作，让 AI 写去广告、分流、签到规则（⌘3）") {
+                        if model.activeRecording != nil {
+                            statusDot(FlowColors.red, label: "正在录制")
+                        } else if !model.qxBundles.isEmpty {
+                            countText(model.qxBundles.count)
+                        }
+                    }
+                }
+                featureRow("改包规则", symbol: "slider.horizontal.3", color: FlowColors.orange, tag: .rules, help: "改写、本地 Mock、转发和断点（⌘4）") {
+                    if model.activeRuleCount > 0 { countText(model.activeRuleCount) }
+                }
+                featureRow("证书与设置", symbol: "gearshape.fill", color: FlowColors.grayTile, tag: .setup, help: "HTTPS 证书、本机代理和端口（⌘5）") {
+                    if model.setupWarningCount > 0 {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(FlowColors.orange)
+                            .accessibilityLabel("证书还没信任")
+                    }
+                }
+            }
+
+            if !model.domainTree.isEmpty {
+                Section("域名") {
+                    if model.domainTree.count > 8 {
+                        TextField("筛选域名…", text: $domainQuery)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                    }
                     ForEach(filteredDomains) { node in
                         if let hosts = node.hosts {
                             DisclosureGroup {
@@ -379,6 +339,51 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+    }
+
+    private func featureRow<Trailing: View>(
+        _ title: String,
+        symbol: String,
+        color: Color,
+        tag: SidebarItem,
+        help: String,
+        @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
+        HStack(spacing: 9) {
+            AppIconSquare(symbol: symbol, color: color, size: 20)
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+            Spacer()
+            trailing()
+        }
+        .padding(.vertical, 1)
+        .help(help)
+        .tag(tag)
+    }
+
+    @ViewBuilder
+    private var phoneIndicator: some View {
+        let status = model.phoneStatus
+        if !status.activeProxyPhones.isEmpty {
+            statusDot(FlowColors.green, label: "正在抓手机流量")
+        } else if status.liveViewerCount > 0 || !status.pairedAddresses.isEmpty {
+            statusDot(FlowColors.blue, label: "手机已配对")
+        }
+    }
+
+    private func statusDot(_ color: Color, label: String) -> some View {
+        Circle()
+            .fill(color)
+            .frame(width: 7, height: 7)
+            .accessibilityLabel(label)
+            .help(label)
+    }
+
+    private func countText(_ count: Int) -> some View {
+        Text("\(count)")
+            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+            .monospacedDigit()
+            .foregroundStyle(FlowColors.inkSecondary)
     }
 
     private func sidebarRow(_ title: String, symbol: String, color: Color, tag: SidebarItem, count: Int) -> some View {
@@ -420,15 +425,15 @@ struct SidebarView: View {
             Divider()
             Button("对它加断点…") {
                 model.addRule(forHost: host ?? "*\(name)", kind: .breakpoint)
-                openWindow(id: "rules")
+                model.navigate(.rules)
             }
             Button("对它加重写规则…") {
                 model.addRule(forHost: host ?? "*\(name)", kind: .rewrite)
-                openWindow(id: "rules")
+                model.navigate(.rules)
             }
             Button("转发到其他主机（Map Remote）…") {
                 model.addRule(forHost: host ?? "*\(name)", kind: .mapRemote)
-                openWindow(id: "rules")
+                model.navigate(.rules)
             }
         }
     }
@@ -440,6 +445,7 @@ struct FlowListView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openWindow) private var openWindow
     @State private var sortPreset: SortPreset = .newest
+    @State private var showFilters = false
 
     enum SortPreset: String, CaseIterable, Identifiable {
         case newest = "最新优先"
@@ -490,9 +496,9 @@ struct FlowListView: View {
                 symbol: "lock.open.fill",
                 tint: FlowColors.orange,
                 text: "尚未信任 HTTPS 根证书，加密请求暂无法查看明文正文",
-                actionTitle: "一键信任证书"
+                actionTitle: "去信任证书"
             ) {
-                model.openOnboarding(step: 1)
+                model.navigate(.setup)
             }
         }
     }
@@ -562,6 +568,33 @@ struct FlowListView: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+
+            Button {
+                showFilters.toggle()
+            } label: {
+                Image(systemName: model.activeFilterCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(model.activeFilterCount > 0 ? FlowColors.blue : FlowColors.inkSecondary)
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $showFilters, arrowEdge: .bottom) { FilterPopover() }
+            .help(model.activeFilterCount > 0 ? "过滤条件（已启用 \(model.activeFilterCount) 项）" : "更多过滤条件")
+            .accessibilityLabel(model.activeFilterCount > 0 ? "过滤条件，已启用 \(model.activeFilterCount) 项" : "更多过滤条件")
+
+            Rectangle().fill(FlowColors.hairline).frame(width: 0.5, height: 16)
+                .padding(.horizontal, 2)
+
+            Button {
+                model.requestClear()
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 12))
+                    .foregroundStyle(model.flows.isEmpty ? FlowColors.inkTertiary : FlowColors.inkSecondary)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.flows.isEmpty)
+            .help("清空记录（⌘K）")
+            .accessibilityLabel("清空记录")
         }
         .padding(.horizontal, 12)
         .background(FlowColors.surface)
@@ -660,26 +693,36 @@ struct FlowListView: View {
                     .buttonStyle(.borderedProminent)
                 }
 
-                // Pure real-workflow onboarding shortcuts (no demo buttons)
+                // Each card opens the sidebar page for that goal, so it leads to the same place the sidebar does.
                 HStack(spacing: 12) {
                     emptyGuideCard(
                         symbol: "iphone.radiowaves.left.and.right",
                         color: FlowColors.teal,
-                        title: "手机怎么连上去？",
-                        subtitle: "扫码配对 Android / iPhone 抓包"
+                        title: "抓手机 App",
+                        subtitle: "扫码连接 iPhone / Android"
                     ) {
-                        model.openOnboarding(step: 3)
+                        model.navigate(.phone)
+                    }
+                    if !Distribution.isAppStore {
+                        emptyGuideCard(
+                            symbol: "sparkles",
+                            color: FlowColors.purple,
+                            title: "去广告 / 分流",
+                            subtitle: "录制 App，让 AI 写规则"
+                        ) {
+                            model.navigate(.assistant)
+                        }
                     }
                     emptyGuideCard(
-                        symbol: "book.closed.fill",
-                        color: FlowColors.indigo,
-                        title: "功能介绍与证书配置",
-                        subtitle: "了解改写、Mock、断点与 HTTPS 解密"
+                        symbol: model.caTrusted == true ? "checkmark.shield.fill" : "lock.shield.fill",
+                        color: model.caTrusted == true ? FlowColors.green : FlowColors.orange,
+                        title: model.caTrusted == true ? "证书已信任" : "信任 HTTPS 证书",
+                        subtitle: model.caTrusted == true ? "可以看清 HTTPS 内容" : "看清 HTTPS 请求的内容"
                     ) {
-                        model.openOnboarding(step: model.caTrusted == true ? 0 : 1)
+                        model.navigate(.setup)
                     }
                 }
-                .frame(maxWidth: 440)
+                .frame(maxWidth: Distribution.isAppStore ? 440 : 640)
 
                 Button {
                     model.openSession()
@@ -833,7 +876,7 @@ struct StatusBar: View {
             }
 
             Button {
-                model.openOnboarding(step: 1)
+                model.navigate(.setup)
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: model.caTrusted == true ? "lock.shield.fill" : "lock.open.fill")
@@ -850,7 +893,7 @@ struct StatusBar: View {
             if model.allowLAN {
                 let hasTraffic = !model.phoneStatus.activeProxyPhones.isEmpty
                 let hasApp = model.phoneStatus.liveViewerCount > 0 || !model.phoneStatus.pairedAddresses.isEmpty
-                Button { model.showPhone = true } label: {
+                Button { model.navigate(.phone) } label: {
                     Label(
                         hasTraffic ? "手机抓包中" : hasApp ? "手机已配对" : "等待手机扫码",
                         systemImage: hasTraffic ? "iphone.radiowaves.left.and.right" : "iphone"
@@ -861,7 +904,7 @@ struct StatusBar: View {
             }
 
             if model.running {
-                Button { model.showPhone = true } label: {
+                Button { model.navigate(.phone) } label: {
                     Label(model.vpnCompactLabel, systemImage: "globe")
                         .foregroundStyle(model.vpnSharingActive ? FlowColors.green : FlowColors.inkSecondary)
                 }
@@ -887,7 +930,7 @@ struct StatusBar: View {
 
             Spacer()
 
-            Text("显示 \(model.visible.count) / 共 \(model.flows.count) 条")
+            Text(model.sidebar?.isTraffic ?? true ? "显示 \(model.visible.count) / 共 \(model.flows.count) 条" : "共 \(model.flows.count) 条")
                 .font(.system(.caption, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(FlowColors.inkSecondary)

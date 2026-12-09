@@ -5,20 +5,6 @@ import Security
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum AppUIMode: String, Codable, CaseIterable, Identifiable {
-    case assistant
-    case developer
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .assistant: return "AI 助手"
-        case .developer: return "高级抓包"
-        }
-    }
-}
-
 enum UpstreamMode: String, Codable, CaseIterable, Identifiable {
     case auto
     case http
@@ -71,8 +57,12 @@ struct SettingsFile: Codable {
     var upstreamUsername: String = ""
     var upstreamPassword: String = ""
     var upstreamBypassLocal: Bool = true
-    var uiMode: AppUIMode = .assistant
+    /// The sidebar page shown at the last quit (`SidebarItem.storageKey`).
+    var lastPage: String = "all"
     var qxPolicyMapping: QXPolicyMapping = QXPolicyMapping()
+
+    /// Files written before the single-sidebar layout stored `uiMode` ("assistant" / "developer").
+    private enum LegacyKeys: String, CodingKey { case uiMode }
 
     init() {}
 
@@ -95,18 +85,93 @@ struct SettingsFile: Codable {
         upstreamUsername = try c.decodeIfPresent(String.self, forKey: .upstreamUsername) ?? ""
         upstreamPassword = try c.decodeIfPresent(String.self, forKey: .upstreamPassword) ?? ""
         upstreamBypassLocal = try c.decodeIfPresent(Bool.self, forKey: .upstreamBypassLocal) ?? true
-        uiMode = try c.decodeIfPresent(AppUIMode.self, forKey: .uiMode) ?? .assistant
+        if let page = try c.decodeIfPresent(String.self, forKey: .lastPage) {
+            lastPage = page
+        } else {
+            let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+            lastPage = (try? legacy.decodeIfPresent(String.self, forKey: .uiMode)) == "assistant" ? "assistant" : "all"
+        }
         qxPolicyMapping = try c.decodeIfPresent(QXPolicyMapping.self, forKey: .qxPolicyMapping) ?? QXPolicyMapping()
     }
 }
 
+/// One sidebar for the whole window: traffic filters and the feature pages live side by side, so the
+/// window frame never changes and the current place is always highlighted.
 enum SidebarItem: Hashable {
+    // Traffic list filters
     case all
     case pinned
     case modified
     case errors
     case domain(String)
     case host(String)
+    // Feature pages
+    case phone
+    case assistant
+    case rules
+    case setup
+
+    /// Pages that show the capture list (and use the list filters).
+    var isTraffic: Bool {
+        switch self {
+        case .phone, .assistant, .rules, .setup: return false
+        default: return true
+        }
+    }
+
+    /// Saved across launches; domain / host filters fall back to the full list.
+    var storageKey: String {
+        switch self {
+        case .pinned: return "pinned"
+        case .modified: return "modified"
+        case .errors: return "errors"
+        case .phone: return "phone"
+        case .assistant: return "assistant"
+        case .rules: return "rules"
+        case .setup: return "setup"
+        default: return "all"
+        }
+    }
+
+    init(storageKey: String) {
+        switch storageKey {
+        case "pinned": self = .pinned
+        case "modified": self = .modified
+        case "errors": self = .errors
+        case "phone": self = .phone
+        case "assistant": self = Distribution.isAppStore ? .all : .assistant
+        case "rules": self = .rules
+        case "setup": self = .setup
+        default: self = .all
+        }
+    }
+
+    var pageTitle: String {
+        switch self {
+        case .all: return "全部请求"
+        case .pinned: return "收藏"
+        case .modified: return "已改写 / Mock"
+        case .errors: return "错误"
+        case .domain(let name), .host(let name): return name
+        case .phone: return "连接手机"
+        case .assistant: return "AI 规则助手"
+        case .rules: return "改包规则"
+        case .setup: return "证书与设置"
+        }
+    }
+}
+
+/// What the phone scans to pair with this Mac.
+struct PhonePairing: Equatable {
+    var address: String
+    var port: Int
+    var username: String
+    var password: String
+    var url: String
+    /// `-FlowkitDemo`: sample values, no proxy is listening.
+    var isDemo: Bool
+
+    var hostPort: String { "\(address):\(port)" }
 }
 
 struct DomainNode: Identifiable, Hashable {
@@ -168,7 +233,13 @@ final class AppModel: ObservableObject {
     @Published private(set) var visible: [Flow] = []
     @Published private(set) var domainTree: [DomainNode] = []
     @Published var selection: Set<UUID> = []
-    @Published var sidebar: SidebarItem? = .all { didSet { scheduleRecompute() } }
+    @Published var sidebar: SidebarItem? = .all {
+        didSet {
+            guard sidebar != oldValue else { return }
+            if sidebar?.isTraffic ?? true { scheduleRecompute() }
+            savePageSoon()
+        }
+    }
     @Published var kindFilter: FlowKind? { didSet { scheduleRecompute() } }
     @Published var search = "" { didSet { scheduleRecompute() } }
     @Published var searchScope: SearchScope = .url { didSet { scheduleRecompute() } }
@@ -221,19 +292,17 @@ final class AppModel: ObservableObject {
     @Published var onboarded = false
 
     // Sheets
-    @Published var showPhone = false
     @Published var showOnboarding = false
     @Published var onboardingStep = 0
     @Published var dismissedBannerKey: String?
 
-    // Assistant Mode, Recordings, QX Bundles & MCP Bridge
-    @Published var uiMode: AppUIMode = .assistant {
-        didSet {
-            // App Store build: the AI assistant needs the MCP helper, so only the full capture view exists.
-            if Distribution.isAppStore && uiMode != .developer { uiMode = .developer; return }
-            save()
-        }
-    }
+    // Phone pairing page
+    /// True while `ensurePhonePairing()` is turning on LAN access / starting the proxy.
+    @Published var preparingPhonePairing = false
+    /// Why the last automatic pairing attempt failed, shown in place of the QR code.
+    @Published var phonePairingError: String?
+
+    // AI assistant: Recordings, QX Bundles & MCP Bridge
     @Published var activeRecording: RecordingSession?
     @Published var recordings: [RecordingSession] = []
     @Published var qxBundles: [QXRuleBundle] = []
@@ -280,11 +349,14 @@ final class AppModel: ObservableObject {
     private var editorOriginal = HTTPMessage()
     private var proxyRecoveryDone = false
     private var recomputeScheduled = false
+    private var pageSaveScheduled = false
+    /// Page to open once the sidebar is on screen (restored page or -FlowkitShot). Setting the
+    /// selection before the sidebar exists gets overwritten when the sidebar list first loads.
+    private var launchPage: SidebarItem?
 
     init() {
         relay.bind(self)
         load()
-        if Distribution.isAppStore { uiMode = .developer }
         loadQXBundles()
         loadExistingAuthority()
         if !demoMode && !Distribution.isAppStore {
@@ -315,10 +387,10 @@ final class AppModel: ObservableObject {
             statusMessage = "演示数据（未启动代理）"
             sessionName = "演示会话"
             #if DEBUG
-            // Screenshot helper (debug builds, demo data only): -FlowkitShot phone
+            // Screenshot helper (debug builds, demo data only): -FlowkitShot phone|assistant|rules|setup
             let args = CommandLine.arguments
-            if let index = args.firstIndex(of: "-FlowkitShot"), index + 1 < args.count, args[index + 1] == "phone" {
-                showPhone = true
+            if let index = args.firstIndex(of: "-FlowkitShot"), index + 1 < args.count {
+                launchPage = SidebarItem(storageKey: args[index + 1])
             }
             #endif
         } else {
@@ -378,7 +450,7 @@ final class AppModel: ObservableObject {
             if hideConnect && flow.method == "CONNECT" && sidebar != .errors { return false }
             if onlyRewritten && !(flow.rewritten || flow.mappedNote != nil) { return false }
             switch sidebar ?? .all {
-            case .all: break
+            case .all, .phone, .assistant, .rules, .setup: break
             case .pinned: if !pinned.contains(flow.id) { return false }
             case .modified: if !(flow.rewritten || flow.mappedNote != nil || flow.isReplay) { return false }
             case .errors: if !flow.isError { return false }
@@ -468,6 +540,72 @@ final class AppModel: ObservableObject {
     var phoneLines: PhoneGuide? {
         guard running, allowLAN, let server else { return nil }
         return server.phoneGuide
+    }
+
+    /// The pairing QR payload, or nil until LAN access is on and the proxy has a LAN address.
+    var phonePairing: PhonePairing? {
+        if demoMode {
+            return PhonePairing(
+                address: "192.168.1.23", port: 8899, username: "flowkit", password: "demo",
+                url: "http://192.168.1.23:8899/flowkit/pair?token=demo", isDemo: true
+            )
+        }
+        guard let guide = phoneLines, let address = guide.lanAddress else { return nil }
+        let token = password.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? password
+        return PhonePairing(
+            address: address, port: guide.port, username: guide.username, password: password,
+            url: "http://\(address):\(guide.port)/flowkit/pair?token=\(token)", isDemo: false
+        )
+    }
+
+    /// Opening the 连接手机 page: turn on LAN access and start the proxy so the QR code shows at once.
+    /// Never touches the macOS system proxy; a running capture keeps its system proxy across the restart.
+    /// Synchronous so the "preparing" state is set before the page's first frame.
+    func ensurePhonePairing() {
+        guard !demoMode, !preparingPhonePairing else { return }
+        guard !allowLAN || !running else { phonePairingError = nil; return }
+        preparingPhonePairing = true
+        phonePairingError = nil
+        Task {
+            if !allowLAN { await setAllowLAN(true) }
+            if !running {
+                await start()
+                if !running {
+                    // Show the reason next to the QR code instead of a separate alert.
+                    phonePairingError = errorText ?? "代理没能启动，请检查端口是否被占用。"
+                    errorText = nil
+                }
+            }
+            preparingPhonePairing = false
+        }
+    }
+
+    /// Called by the main window once it has appeared.
+    func applyLaunchPage() {
+        guard let page = launchPage else { return }
+        launchPage = nil
+        sidebar = page
+    }
+
+    func navigate(_ item: SidebarItem) {
+        if item == .assistant && Distribution.isAppStore { return }
+        sidebar = item
+    }
+
+    /// Shown on the sidebar's 证书与设置 row.
+    var setupWarningCount: Int {
+        caTrusted == true ? 0 : 1
+    }
+
+    private func savePageSoon() {
+        guard !pageSaveScheduled else { return }
+        pageSaveScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.pageSaveScheduled = false
+                self?.save()
+            }
+        }
     }
 
     var certificateURL: URL? {
@@ -1285,7 +1423,9 @@ final class AppModel: ObservableObject {
         upstreamUsername = file.upstreamUsername
         upstreamPassword = file.upstreamPassword
         upstreamBypassLocal = file.upstreamBypassLocal
-        uiMode = file.uiMode
+        // 连接手机 turns on LAN listening when shown, so a relaunch never lands there on its own.
+        let page = SidebarItem(storageKey: file.lastPage)
+        launchPage = page == .phone ? nil : page
         qxPolicyMapping = file.qxPolicyMapping
     }
 
@@ -1309,7 +1449,7 @@ final class AppModel: ObservableObject {
         file.upstreamUsername = upstreamUsername
         file.upstreamPassword = upstreamPassword
         file.upstreamBypassLocal = upstreamBypassLocal
-        file.uiMode = uiMode
+        file.lastPage = (launchPage ?? sidebar ?? .all).storageKey
         file.qxPolicyMapping = qxPolicyMapping
         guard let data = try? JSONEncoder.pretty.encode(file) else { return }
         try? FileManager.default.createDirectory(at: AppPaths.root, withIntermediateDirectories: true)

@@ -12,6 +12,7 @@ struct FlowkitMacApp: App {
             ContentView()
                 .environmentObject(model)
                 .frame(minWidth: 1080, minHeight: 640)
+                .preferredColorScheme(Self.debugColorScheme)
         }
         .defaultSize(width: 1480, height: 900)
         .commands {
@@ -24,12 +25,17 @@ struct FlowkitMacApp: App {
                 .environmentObject(model)
         }
         .defaultSize(width: 980, height: 720)
+    }
+}
 
-        Window("规则", id: "rules") {
-            RulesWindow()
-                .environmentObject(model)
-        }
-        .defaultSize(width: 1040, height: 680)
+extension FlowkitMacApp {
+    /// Screenshot helper (debug builds only): `-FlowkitDark` forces dark mode.
+    static var debugColorScheme: ColorScheme? {
+        #if DEBUG
+        return CommandLine.arguments.contains("-FlowkitDark") ? .dark : nil
+        #else
+        return nil
+        #endif
     }
 }
 
@@ -38,6 +44,22 @@ struct FlowkitCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        // Sidebar pages, so every page is also reachable from the menu bar with a shortcut.
+        CommandGroup(before: .sidebar) {
+            Button("抓包记录") { model.navigate(.all) }
+                .keyboardShortcut("1")
+            Button("连接手机") { model.navigate(.phone) }
+                .keyboardShortcut("2")
+            if !Distribution.isAppStore {
+                Button("AI 规则助手") { model.navigate(.assistant) }
+                    .keyboardShortcut("3")
+            }
+            Button("改包规则") { model.navigate(.rules) }
+                .keyboardShortcut("4")
+            Button("证书与设置") { model.navigate(.setup) }
+                .keyboardShortcut("5")
+            Divider()
+        }
         CommandGroup(after: .newItem) {
             Button("打开会话或 HAR…") { model.openSession() }
                 .keyboardShortcut("o")
@@ -77,12 +99,11 @@ struct FlowkitCommands: Commands {
                 openWindow(id: "composer")
             }
             .keyboardShortcut("e")
-            Button("规则…") { openWindow(id: "rules") }
+            Button("改包规则") { model.navigate(.rules) }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
-            Button("手机抓包…") { model.showPhone = true }
+            Button("连接手机") { model.navigate(.phone) }
+            Divider()
             Button("新手引导与配置…") { model.openOnboarding(step: 0) }
-            Button("核心功能介绍…") { model.openOnboarding(step: 0) }
-            Button("手机怎么连上去…") { model.openOnboarding(step: 3) }
         }
     }
 }

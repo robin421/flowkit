@@ -1,95 +1,125 @@
 import FlowCore
 import SwiftUI
 
-struct RulesWindow: View {
+/// Sidebar page 改包规则, inside the main window: a row of rule kinds on top, then the rule list
+/// and the editor. (It used to be a separate window, which was one more place to get lost.)
+struct RulesWorkspace: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        NavigationSplitView {
-            List(selection: $model.rulesCategory) {
-                Section("改包规则") {
+        VStack(spacing: 0) {
+            categoryBar
+            Rectangle().fill(FlowColors.hairline).frame(height: 0.5)
+            HSplitView {
+                Group {
+                    switch model.rulesCategory ?? .kind(.rewrite) {
+                    case .kind(let kind):
+                        RuleList(kind: kind)
+                    case .bypass:
+                        BypassEditor()
+                    }
+                }
+                .frame(minWidth: 240, idealWidth: 290, maxWidth: 420)
+
+                Group {
+                    if case .kind(let kind) = model.rulesCategory ?? .kind(.rewrite),
+                       let id = model.selectedRuleID,
+                       let rule = model.rules.first(where: { $0.id == id }), rule.kind == kind {
+                        RuleEditor(rule: binding(id))
+                            .id(id)
+                    } else if case .bypass = model.rulesCategory {
+                        ContentUnavailableView("不解密的主机", systemImage: "lock.shield", description: Text("证书固定（Pinning）的 App、银行和系统服务放在这里，Flowkit 只转发不解密，避免它们报错。"))
+                    } else if case .kind(let kind) = model.rulesCategory ?? .kind(.rewrite) {
+                        RuleTemplateGallery(kind: kind)
+                    } else {
+                        ContentUnavailableView {
+                            Label(Self.title(model.rulesCategory), systemImage: "slider.horizontal.3")
+                        } description: {
+                            Text(Self.explain(model.rulesCategory))
+                        }
+                    }
+                }
+                .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(FlowColors.canvas)
+    }
+
+    private var categoryBar: some View {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
                     ForEach(RuleKind.allCases, id: \.self) { kind in
-                        HStack(spacing: 10) {
-                            AppIconSquare(symbol: Self.symbol(kind), color: Self.tint(kind), size: 24)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(kind.title)
-                                    .font(.system(size: 13, weight: .semibold))
-                                Text(Self.shortHint(kind))
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(FlowColors.inkSecondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 4)
-                            let rules = model.rules.filter { $0.kind == kind }
-                            if !rules.isEmpty {
-                                Text("\(rules.filter(\.enabled).count)/\(rules.count)")
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(FlowColors.inkSecondary)
-                                    .monospacedDigit()
-                            }
-                        }
-                        .padding(.vertical, 2)
-                        .tag(RulesCategory.kind(kind))
+                        let rules = model.rules.filter { $0.kind == kind }
+                        categoryTile(
+                            symbol: Self.symbol(kind),
+                            color: Self.tint(kind),
+                            title: kind.title,
+                            hint: Self.shortHint(kind),
+                            count: rules.isEmpty ? nil : "\(rules.filter(\.enabled).count)/\(rules.count)",
+                            category: .kind(kind)
+                        )
                     }
+                    categoryTile(
+                        symbol: "lock.shield.fill",
+                        color: FlowColors.grayTile,
+                        title: "不解密",
+                        hint: "跳过证书固定 App",
+                        count: model.bypassHosts.isEmpty ? nil : "\(model.bypassHosts.count)",
+                        category: .bypass
+                    )
                 }
-                Section("连接") {
-                    HStack(spacing: 10) {
-                        AppIconSquare(symbol: "lock.shield.fill", color: FlowColors.grayTile, size: 24)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("不解密旁路")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text("跳过证书固定 App")
-                                .font(.system(size: 11))
-                                .foregroundStyle(FlowColors.inkSecondary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        if !model.bypassHosts.isEmpty {
-                            Text("\(model.bypassHosts.count)")
-                                .font(.system(size: 11, design: .monospaced))
+                .padding(.vertical, 10)
+            }
+            Button { model.importRules() } label: { Label("导入", systemImage: "square.and.arrow.down") }
+                .help("从文件导入规则")
+            Button { model.exportRules() } label: { Label("导出", systemImage: "square.and.arrow.up") }
+                .help("把规则导出为文件")
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 14)
+        .background(FlowColors.surface)
+    }
+
+    private func categoryTile(symbol: String, color: Color, title: String, hint: String, count: String?, category: RulesCategory) -> some View {
+        let selected = (model.rulesCategory ?? .kind(.rewrite)) == category
+        return Button {
+            model.rulesCategory = category
+        } label: {
+            HStack(spacing: 8) {
+                AppIconSquare(symbol: symbol, color: color, size: 24)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text(title)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(FlowColors.inkPrimary)
+                        if let count {
+                            Text(count)
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .monospacedDigit()
                                 .foregroundStyle(FlowColors.inkSecondary)
                         }
                     }
-                    .padding(.vertical, 2)
-                    .tag(RulesCategory.bypass)
+                    Text(hint)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(FlowColors.inkSecondary)
+                        .lineLimit(1)
                 }
             }
-            .navigationSplitViewColumnWidth(min: 205, ideal: 230, max: 280)
-        } content: {
-            switch model.rulesCategory ?? .kind(.rewrite) {
-            case .kind(let kind):
-                RuleList(kind: kind)
-                    .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
-            case .bypass:
-                BypassEditor()
-                    .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 420)
-            }
-        } detail: {
-            if case .kind(let kind) = model.rulesCategory ?? .kind(.rewrite),
-               let id = model.selectedRuleID,
-               let rule = model.rules.first(where: { $0.id == id }), rule.kind == kind {
-                RuleEditor(rule: binding(id))
-                    .id(id)
-            } else if case .bypass = model.rulesCategory {
-                ContentUnavailableView("不解密的主机", systemImage: "lock.shield", description: Text("证书固定（Pinning）的 App、银行和系统服务放在这里，Flowkit 只转发不解密，避免它们报错。"))
-            } else if case .kind(let kind) = model.rulesCategory ?? .kind(.rewrite) {
-                RuleTemplateGallery(kind: kind)
-            } else {
-                ContentUnavailableView {
-                    Label(Self.title(model.rulesCategory), systemImage: "slider.horizontal.3")
-                } description: {
-                    Text(Self.explain(model.rulesCategory))
-                }
-            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? FlowColors.rowHighlight : FlowColors.surfaceSubtle.opacity(0.55))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? FlowColors.blue.opacity(0.55) : .clear, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
         }
-        .navigationTitle("规则")
-        .toolbar {
-            ToolbarItemGroup {
-                Button { model.importRules() } label: { Label("导入", systemImage: "square.and.arrow.down") }
-                Button { model.exportRules() } label: { Label("导出", systemImage: "square.and.arrow.up") }
-            }
-        }
-        .frame(minWidth: 920, minHeight: 600)
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func binding(_ id: UUID) -> Binding<RewriteRule> {
@@ -272,7 +302,7 @@ private struct RuleEditor: View {
         Form {
             Section {
                 HStack(alignment: .top, spacing: 10) {
-                    AppIconSquare(symbol: RulesWindow.symbol(rule.kind), color: RulesWindow.tint(rule.kind), size: 28)
+                    AppIconSquare(symbol: RulesWorkspace.symbol(rule.kind), color: RulesWorkspace.tint(rule.kind), size: 28)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("规则效果预览")
                             .font(.system(size: 11.5, weight: .semibold))
@@ -582,12 +612,12 @@ private struct RuleTemplateGallery: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 14) {
-                    AppIconSquare(symbol: RulesWindow.symbol(kind), color: RulesWindow.tint(kind), size: 42)
+                    AppIconSquare(symbol: RulesWorkspace.symbol(kind), color: RulesWorkspace.tint(kind), size: 42)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(kind.title)
                             .font(.system(size: 18, weight: .bold))
                             .foregroundStyle(FlowColors.inkPrimary)
-                        Text(RulesWindow.explain(.kind(kind)))
+                        Text(RulesWorkspace.explain(.kind(kind)))
                             .font(.system(size: 13))
                             .foregroundStyle(FlowColors.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -614,7 +644,7 @@ private struct RuleTemplateGallery: View {
                                     model.addRule(from: tpl)
                                 } label: {
                                     HStack(alignment: .top, spacing: 12) {
-                                        AppIconSquare(symbol: tpl.symbol, color: RulesWindow.tint(kind), size: 32)
+                                        AppIconSquare(symbol: tpl.symbol, color: RulesWorkspace.tint(kind), size: 32)
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(tpl.title)
                                                 .font(.system(size: 13.5, weight: .semibold))

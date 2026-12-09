@@ -4,17 +4,9 @@ import SwiftUI
 struct OnboardingView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @State private var phonePlatform: PhonePlatform = .android
-    @State private var showManualCert = false
     @State private var showAdvancedProxy = false
 
     private let stepLabels = ["1. 功能介绍", "2. HTTPS 证书", "3. 本机抓包", "4. 手机连接"]
-
-    enum PhonePlatform: String, CaseIterable, Identifiable {
-        case android = "Android 手机"
-        case ios = "iPhone / iPad"
-        var id: String { rawValue }
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -248,72 +240,7 @@ struct OnboardingView: View {
                 )
             }
 
-            InsetGroupedCard(padding: 16) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 12) {
-                        Image(systemName: trusted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .font(.system(size: 20))
-                            .foregroundStyle(trusted ? FlowColors.green : FlowColors.orange)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(trusted ? "Flowkit CA 证书已信任" : "当前尚未信任 Flowkit CA")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(FlowColors.inkPrimary)
-                            Text(trusted ? "本机 HTTPS 流量已可正常解密，可继续下一步。" : "点击右侧按钮后，使用触控 ID 或管理员密码确认，立刻生效。")
-                                .font(.system(size: 12))
-                                .foregroundStyle(FlowColors.inkSecondary)
-                        }
-                        Spacer()
-                        if trusted {
-                            Button("重新检查") { model.refreshTrust() }
-                        } else {
-                            Button {
-                                model.installTrust()
-                            } label: {
-                                if model.installingTrust {
-                                    ProgressView().controlSize(.small).frame(width: 96)
-                                } else {
-                                    Text("一键安装并信任")
-                                }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(model.installingTrust)
-                        }
-                    }
-
-                    if let trustErr = model.caTrustError, !trusted {
-                        HStack(alignment: .top, spacing: 7) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(FlowColors.red)
-                                .font(.system(size: 12))
-                                .padding(.top, 1)
-                            Text(trustErr)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(FlowColors.inkPrimary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(FlowColors.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                }
-            }
-
-            DisclosureGroup("遇到权限问题？查看手动信任方式", isExpanded: $showManualCert) {
-                HStack(spacing: 10) {
-                    Text("在「钥匙串访问」中找到 Flowkit CA，双击展开「信任」并设为「始终信任」。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(FlowColors.inkSecondary)
-                    Spacer()
-                    Button("打开证书") { model.openCertificate() }
-                        .disabled(!model.caExists)
-                    Button("重新检查") { model.refreshTrust() }
-                }
-                .padding(.top, 8)
-            }
-            .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(FlowColors.inkSecondary)
-            .padding(.horizontal, 4)
+            CertificateStatusCard()
         }
     }
 
@@ -363,75 +290,11 @@ struct OnboardingView: View {
                     .foregroundStyle(FlowColors.inkSecondary)
             }
 
-            HStack(spacing: 12) {
-                ModuleControlTile(
-                    symbol: "bolt.horizontal.circle.fill",
-                    color: FlowColors.blue,
-                    title: "本地代理监听",
-                    subtitle: model.running ? "运行中 · \(model.listenAddress)" : "未启动 · 端口 \(model.portText)",
-                    active: model.running
-                ) {
-                    Task { await model.toggleRun() }
-                }
-
-                ModuleControlTile(
-                    symbol: "network",
-                    color: FlowColors.green,
-                    title: "macOS 系统代理",
-                    subtitle: model.systemProxy ? "已接管浏览器与 App 流量" : "未接管（点此开启）",
-                    active: model.systemProxy
-                ) {
-                    Task {
-                        if !model.running { await model.quickStart() }
-                        else { model.setSystemProxy(!model.systemProxy) }
-                    }
-                }
-            }
-
-            InsetGroupedCard(padding: 16) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(ready ? "本机抓包已就绪" : "一键完成启动与系统接管")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(FlowColors.inkPrimary)
-                        Text(ready ? "现在打开浏览器或桌面 App，请求就会实时进入 Flowkit。" : "同时启动本地代理并自动接管 macOS 系统代理。")
-                            .font(.system(size: 12))
-                            .foregroundStyle(FlowColors.inkSecondary)
-                    }
-                    Spacer()
-                    Button {
-                        Task { await model.quickStart() }
-                    } label: {
-                        Label(ready ? "已就绪" : "一键启动抓包", systemImage: ready ? "checkmark.circle.fill" : "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(ready ? FlowColors.green : FlowColors.blue)
-                    .disabled(ready)
-                }
-            }
+            MacCaptureCard()
 
             DisclosureGroup("高级选项（端口与自动启动）", isExpanded: $showAdvancedProxy) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("监听端口")
-                            .foregroundStyle(FlowColors.inkSecondary)
-                        TextField("8899", text: $model.portText)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(.callout, design: .monospaced))
-                            .frame(width: 84)
-                        Spacer()
-                        Text("最多保留")
-                            .foregroundStyle(FlowColors.inkSecondary)
-                        Picker("", selection: prefs(\.maxFlows)) {
-                            ForEach([1000, 5000, 20000, 50000], id: \.self) { Text("\($0) 条").tag($0) }
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                    }
-                    Toggle("下次打开 Flowkit 时自动启动抓包并接管系统代理", isOn: autoCaptureBinding)
-                }
-                .font(.system(size: 12.5))
-                .padding(.top, 8)
+                CaptureOptionsForm()
+                    .padding(.top, 8)
             }
             .font(.system(size: 12.5, weight: .medium))
             .foregroundStyle(FlowColors.inkSecondary)
@@ -444,123 +307,18 @@ struct OnboardingView: View {
     private var phoneStep: some View {
         VStack(spacing: 18) {
             VStack(spacing: 8) {
-                Text("连接手机，同步抓取 App 流量")
+                Text("连接手机，抓手机 App 的请求")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(FlowColors.inkPrimary)
-                Text("手机与这台 Mac 连在同一个 Wi-Fi，扫码即可配对查看与改包。")
+                Text("手机和这台 Mac 连同一个 Wi‑Fi，打开手机版 Flowkit 扫码即可。以后也可以在左侧「连接手机」里找到。")
                     .font(.system(size: 13))
                     .foregroundStyle(FlowColors.inkSecondary)
-
-                Picker("手机系统", selection: $phonePlatform) {
-                    ForEach(PhonePlatform.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 280)
-                .padding(.top, 4)
+                    .multilineTextAlignment(.center)
             }
 
-            if !model.allowLAN || !model.running {
-                InsetGroupedCard(padding: 20) {
-                    HStack(spacing: 16) {
-                        AppIconSquare(symbol: "qrcode.viewfinder", color: FlowColors.teal, size: 44)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("开启局域网手机连接")
-                                .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(FlowColors.inkPrimary)
-                            Text("开启后 Flowkit 会生成专属配对密码与二维码，让 iPhone / Android 安全连入这台 Mac。")
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(FlowColors.inkSecondary)
-                        }
-                        Spacer()
-                        Button("开启并生成二维码") {
-                            Task {
-                                if !model.allowLAN {
-                                    await model.setAllowLAN(true)
-                                }
-                                if !model.running {
-                                    await model.start()
-                                }
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
-                }
-            }
-
-            HStack(alignment: .top, spacing: 16) {
-                // Left: Clean QR Card
-                if let guide = model.phoneLines, let address = guide.lanAddress {
-                    let token = model.password.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? model.password
-                    let pairURL = "http://\(address):\(guide.port)/flowkit/pair?token=\(token)"
-                    InsetGroupedCard(padding: 14) {
-                        VStack(spacing: 10) {
-                            QRCodeView(text: pairURL)
-                                .frame(width: 148, height: 148)
-                            HStack(spacing: 6) {
-                                Text("\(address):\(guide.port)")
-                                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(FlowColors.inkPrimary)
-                                Button {
-                                    model.copy("\(address):\(guide.port)")
-                                } label: {
-                                    Image(systemName: "doc.on.doc")
-                                        .font(.system(size: 11))
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(FlowColors.blue)
-                                .help("复制地址与端口")
-                            }
-                            Label("局域网已就绪", systemImage: "checkmark.circle.fill")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(FlowColors.green)
-                        }
-                    }
-                    .frame(width: 196)
-                }
-
-                // Right: Clean 3-step Apple Guide List
-                InsetGroupedCard(padding: 0) {
-                    VStack(spacing: 0) {
-                        if phonePlatform == .android {
-                            phoneStepRow(1, color: FlowColors.blue, title: "打开 Android 版 Flowkit 扫码", detail: "点「扫码一键配对」扫左侧二维码，自动连接这台 Mac。")
-                            insetDivider
-                            phoneStepRow(2, color: FlowColors.teal, title: "允许创建本地代理 VPN", detail: "该 VPN 不转发数据，仅把系统代理自动指向 Mac，无需手改 Wi-Fi。")
-                            insetDivider
-                            phoneStepRow(3, color: FlowColors.green, title: "按提示安装 Flowkit CA 证书", detail: "装完证书即可在 Mac 上明文查看与改写手机 HTTPS 请求。")
-                        } else {
-                            phoneStepRow(1, color: FlowColors.blue, title: "打开手机版 Flowkit 扫左侧二维码", detail: "点「扫描 Mac 二维码连接」，1 秒自动免密配对并连上这台 Mac。")
-                            insetDivider
-                            phoneStepRow(2, color: FlowColors.orange, title: "按手机提示一键下载并信任证书", detail: "点手机上的「下载证书」装描述文件，再在 关于本机 → 证书信任设置 打开完全信任。")
-                            insetDivider
-                            phoneStepRow(3, color: FlowColors.green, title: "复制 IP / 端口填入 Wi-Fi 代理", detail: "认证保持关闭；关掉手机自身 VPN 后会自动共享这台 Mac 的 VPN，切回 App 自动检测亮绿勾。")
-                        }
-                    }
-                }
-            }
+            PhonePairingPanel(qrSize: 168)
         }
-    }
-
-    private func phoneStepRow(_ index: Int, color: Color, title: String, detail: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text("\(index)")
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .frame(width: 24, height: 24)
-                .background(color, in: Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(FlowColors.inkPrimary)
-                Text(detail)
-                    .font(.system(size: 12))
-                    .foregroundStyle(FlowColors.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .onAppear { model.ensurePhonePairing() }
     }
 
     private var insetDivider: some View {
@@ -568,26 +326,5 @@ struct OnboardingView: View {
             .fill(FlowColors.hairline)
             .frame(height: 0.5)
             .padding(.leading, 56)
-    }
-
-    private var autoCaptureBinding: Binding<Bool> {
-        Binding(
-            get: { model.autoStart && model.autoSystemProxy },
-            set: { on in
-                model.autoStart = on
-                model.autoSystemProxy = on
-                model.save()
-            }
-        )
-    }
-
-    private func prefs<T>(_ keyPath: ReferenceWritableKeyPath<AppModel, T>) -> Binding<T> {
-        Binding(
-            get: { model[keyPath: keyPath] },
-            set: {
-                model[keyPath: keyPath] = $0
-                model.save()
-            }
-        )
     }
 }

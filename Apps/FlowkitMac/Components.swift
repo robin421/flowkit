@@ -463,7 +463,7 @@ struct FlowActionsMenu: View {
         if let flow = flows.first, flows.count == 1 {
             Button("一键 Mock（Map Local）…") {
                 model.addMapLocal(for: flow)
-                openWindow(id: "rules")
+                model.navigate(.rules)
             }
             Menu("添加断点") {
                 Button("请求断点") { model.addBreakpoint(for: flow, request: true, response: false) }
@@ -472,11 +472,11 @@ struct FlowActionsMenu: View {
             }
             Button("添加重写规则…") {
                 model.addRewrite(for: flow)
-                openWindow(id: "rules")
+                model.navigate(.rules)
             }
             Button("转发到其他主机（Map Remote）…") {
                 model.addMapRemote(for: flow)
-                openWindow(id: "rules")
+                model.navigate(.rules)
             }
             Divider()
             Button("重放请求") { Task { await model.quickReplay(flow) } }
