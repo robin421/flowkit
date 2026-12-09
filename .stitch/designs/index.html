@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flowkit · Google Stitch 设计方案 HTML 实景预览</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #0b0d11;
+      color: #f1f3f8;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: rgba(18, 21, 28, 0.92);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .pill {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(79, 143, 247, 0.16);
+      color: #7ab0ff;
+      font-weight: 600;
+    }
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 9px;
+      padding: 3px;
+      overflow-x: auto;
+      max-width: 100%;
+    }
+    .tab {
+      border: 0;
+      background: transparent;
+      color: #9ba3b4;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .tab:hover { color: #f1f3f8; background: rgba(255,255,255,0.05); }
+    .tab.active {
+      background: rgba(255,255,255,0.12);
+      color: #ffffff;
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.14);
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .link-btn {
+      color: #c7d2e8;
+      text-decoration: none;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.04);
+      white-space: nowrap;
+    }
+    .link-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+    .viewport {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      min-height: 0;
+      background: radial-gradient(circle at top center, #181d28 0%, #0b0d11 68%);
+    }
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #0f1116;
+      transition: width 0.2s ease, height 0.2s ease, border-radius 0.2s ease;
+    }
+    .viewport.mobile-mode {
+      padding: 20px;
+    }
+    .viewport.mobile-mode iframe {
+      width: 412px;
+      height: 100%;
+      max-height: 860px;
+      border-radius: 36px;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.65), 0 0 0 8px #1f232d, 0 0 0 9px rgba(255,255,255,0.12);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>Flowkit · Google Stitch 视觉定稿预览</span>
+      <span class="pill">Precision Studio Tokens</span>
+    </div>
+    <nav class="tabs" id="tabs"></nav>
+    <div class="actions">
+      <a class="link-btn" id="openDirect" target="_blank" href="mac-workstation-obsidian.html">新窗口全屏打开</a>
+    </div>
+  </header>
+  <main class="viewport" id="viewport">
+    <iframe id="frame" src="mac-workstation-obsidian.html"></iframe>
+  </main>
+  <script>
+    const screens = [{"slug": "mac-workstation-obsidian", "title": "主工作台 · 方向 A：黑曜石钴蓝", "screenId": "69398ce9d4e44200b48b3232e26ba648", "deviceType": "DESKTOP", "file": "mac-workstation-obsidian.html"}, {"slug": "mac-workstation-obsidian-mono", "title": "主工作台 · 方向 B：黑曜石极简单色", "screenId": "070fa6e7875e4fa28399250ee0e703d7", "deviceType": "DESKTOP", "file": "mac-workstation-obsidian-mono.html"}, {"slug": "mac-workstation-porcelain-light", "title": "主工作台 · 方向 C：浅色瓷白磨砂", "screenId": "1f4451364f9b4232b29deb7eea00dedd", "deviceType": "DESKTOP", "file": "mac-workstation-porcelain-light.html"}, {"slug": "mac-onboarding-wizard", "title": "新手引导与配置（功能介绍 + 手机连接）", "screenId": "e7630c062a56499c92455f9e68c6b126", "deviceType": "DESKTOP", "file": "mac-onboarding-wizard.html"}, {"slug": "mac-rules-templates", "title": "改包规则与场景模板", "screenId": "61a4ba053d9346d7bcb887957fa7effe", "deviceType": "DESKTOP", "file": "mac-rules-templates.html"}, {"slug": "mobile-companion", "title": "手机端（iOS / Android 配对与 3 步引导）", "screenId": "2c72fcd7575d43faad19f96e18826e9c", "deviceType": "MOBILE", "file": "mobile-companion.html"}];
+    const tabsEl = document.getElementById('tabs');
+    const frame = document.getElementById('frame');
+    const vp = document.getElementById('viewport');
+    const openDirect = document.getElementById('openDirect');
+
+    function select(idx) {
+      const s = screens[idx];
+      frame.src = s.file;
+      openDirect.href = s.file;
+      vp.classList.toggle('mobile-mode', s.deviceType === 'MOBILE');
+      document.querySelectorAll('.tab').forEach((el, i) => el.classList.toggle('active', i === idx));
+    }
+
+    tabsEl.innerHTML = screens.map((s, i) => `<button class="tab ${i===0?'active':''}" onclick="select(${i})">${s.title}</button>`).join('');
+  </script>
+</body>
+</html>

@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Flowkit — 改包规则与场景模板</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-primary-container": "#7b7c83",
+            "on-background": "#dae3f5",
+            "outline-variant": "#46464b",
+            "background": "#0a1421",
+            "cool-ink": "#8E97A8",
+            "surface-variant": "#2c3543",
+            "surface-tint": "#c6c6cd",
+            "frosted-slate": "rgba(22, 26, 34, 0.78)",
+            "specular-rim": "rgba(255, 255, 255, 0.09)",
+            "tertiary-fixed-dim": "#c2c6d5",
+            "coral-alert": "#E11D48",
+            "teal-rewrite": "#0D9488",
+            "frost-ink": "#F1F3F8",
+            "tertiary-container": "#0c111b",
+            "secondary-fixed": "#dfe2ee",
+            "on-secondary-container": "#b5b8c3",
+            "secondary-fixed-dim": "#c3c6d1",
+            "elevated-card": "#1D222D",
+            "surface-dim": "#0a1421",
+            "surface-container": "#17202d",
+            "on-primary": "#2e3036",
+            "secondary-container": "#454952",
+            "error-container": "#93000a",
+            "obsidian-canvas": "#0F1116",
+            "primary-container": "#0f1116",
+            "primary-fixed-dim": "#c6c6cd",
+            "on-surface-variant": "#c6c6cb",
+            "on-surface": "#dae3f5",
+            "outline": "#909095",
+            "on-tertiary-fixed-variant": "#424753",
+            "on-secondary": "#2c3039",
+            "emerald-success": "#10B981",
+            "muted-ink": "#5C6475",
+            "inverse-surface": "#dae3f5",
+            "surface-container-high": "#222a38",
+            "inverse-primary": "#5d5e64",
+            "surface-container-lowest": "#060e1b",
+            "on-secondary-fixed": "#181c24",
+            "on-tertiary-container": "#787d8a",
+            "surface-bright": "#313a48",
+            "tertiary": "#c2c6d5",
+            "on-secondary-fixed-variant": "#434750",
+            "tertiary-fixed": "#dee2f1",
+            "on-error": "#690005",
+            "indigo-map": "#6366F1",
+            "on-primary-fixed": "#1a1b21",
+            "on-tertiary": "#2b303c",
+            "surface-container-highest": "#2c3543",
+            "precision-cobalt": "#4F8FF7",
+            "on-tertiary-fixed": "#171c26",
+            "secondary": "#c3c6d1",
+            "structural-border": "rgba(255, 255, 255, 0.07)",
+            "primary-fixed": "#e2e2e9",
+            "inverse-on-surface": "#28313f",
+            "on-primary-fixed-variant": "#45474c",
+            "satin-graphite": "#161A22",
+            "error": "#ffb4ab",
+            "amber-caution": "#D97706",
+            "primary": "#c6c6cd",
+            "surface-container-low": "#131c29",
+            "on-error-container": "#ffdad6",
+            "surface": "#0a1421"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-md": "1rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "margin": "1.25rem",
+            "gutter": "1rem",
+            "space-xl": "2rem",
+            "space-xs": "0.25rem"
+          },
+          "fontFamily": {
+            "body-lg": ["Plus Jakarta Sans", "system-ui", "sans-serif"],
+            "body-sm": ["Plus Jakarta Sans", "system-ui", "sans-serif"],
+            "headline-sm": ["Geist", "system-ui", "sans-serif"],
+            "headline-md": ["Geist", "system-ui", "sans-serif"],
+            "telemetry-num": ["JetBrains Mono", "monospace"],
+            "body-md": ["Plus Jakarta Sans", "system-ui", "sans-serif"],
+            "headline-lg": ["Geist", "system-ui", "sans-serif"]
+          },
+          "fontSize": {
+            "body-lg": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "headline-sm": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "telemetry-num": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "body-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+    .specular-rim-top {
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+    }
+    .macos-window-shadow {
+      box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+  </style>
+</head>
+<body class="bg-obsidian-canvas text-frost-ink font-body-md text-body-md min-h-screen flex items-center justify-center p-4 md:p-8 antialiased selection:bg-precision-cobalt/30 selection:text-frost-ink">
+<!-- macOS Utility Window Container -->
+<div class="w-full max-w-[1220px] h-[780px] bg-obsidian-canvas rounded-xl overflow-hidden flex flex-col macos-window-shadow">
+<!-- 1. macOS Window Header -->
+<header class="h-12 px-4 bg-frosted-slate backdrop-blur-xl border-b border-structural-border flex items-center justify-between shrink-0 specular-rim-top">
+<!-- Left: macOS Traffic Lights -->
+<div class="flex items-center gap-2 w-48">
+<button aria-label="关闭窗口" class="w-3 h-3 rounded-full bg-coral-alert/90 hover:bg-coral-alert transition-colors"></button>
+<button aria-label="最小化" class="w-3 h-3 rounded-full bg-amber-caution/90 hover:bg-amber-caution transition-colors"></button>
+<button aria-label="全屏" class="w-3 h-3 rounded-full bg-emerald-success/90 hover:bg-emerald-success transition-colors"></button>
+</div>
+<!-- Center: Window Title -->
+<div class="flex items-center gap-2">
+<span class="font-headline-sm text-headline-sm font-semibold text-frost-ink tracking-tight">改包规则与场景模板</span>
+</div>
+<!-- Right: Action Buttons -->
+<div class="flex items-center justify-end gap-2 w-auto">
+<button class="h-7 px-2.5 rounded-lg bg-elevated-card/80 hover:bg-surface-container-high border border-structural-border specular-rim-top text-cool-ink hover:text-frost-ink font-body-sm text-body-sm flex items-center gap-1.5 transition-all active:scale-95">
+<span class="material-symbols-outlined text-[15px]">file_upload</span>
+<span>导入规则</span>
+</button>
+<button class="h-7 px-2.5 rounded-lg bg-elevated-card/80 hover:bg-surface-container-high border border-structural-border specular-rim-top text-cool-ink hover:text-frost-ink font-body-sm text-body-sm flex items-center gap-1.5 transition-all active:scale-95">
+<span class="material-symbols-outlined text-[15px]">file_download</span>
+<span>导出规则</span>
+</button>
+<button class="h-7 px-3 rounded-lg bg-precision-cobalt hover:bg-precision-cobalt/90 text-frost-ink font-body-sm text-body-sm font-medium flex items-center gap-1 shadow-sm specular-rim-top transition-all active:scale-95" id="btn-new-rule">
+<span class="material-symbols-outlined text-[16px]">add</span>
+<span>新建规则</span>
+</button>
+</div>
+</header>
+<!-- 2. Three-Pane Layout -->
+<div class="flex-1 flex min-h-0 overflow-hidden">
+<!-- Left Frosted Category Sidebar (w-[260px]) -->
+<aside class="w-[260px] shrink-0 bg-frosted-slate backdrop-blur-xl border-r border-structural-border p-3 flex flex-col gap-1.5 overflow-y-auto">
+<div class="px-2 py-1 text-body-sm font-body-sm text-muted-ink font-medium">规则类型</div>
+<!-- Category 1: 重写 Rewrite (Selected) -->
+<button class="category-item w-full text-left p-2.5 rounded-xl bg-precision-cobalt/10 border border-precision-cobalt/35 specular-rim-top flex items-start gap-2.5 transition-all active:scale-[0.99]" data-category="rewrite">
+<div class="w-8 h-8 rounded-lg bg-precision-cobalt/20 border border-precision-cobalt/30 flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[18px] text-precision-cobalt">auto_fix_high</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-1.5">
+<span class="font-body-md text-body-md font-semibold text-frost-ink truncate">重写 Rewrite</span>
+<span class="px-1.5 py-0.5 rounded-full bg-precision-cobalt/20 text-precision-cobalt font-telemetry-num text-telemetry-num leading-none">2/3</span>
+</div>
+<p class="font-body-sm text-body-sm text-cool-ink mt-0.5 line-clamp-2">改请求头、替换 JSON、改状态码</p>
+</div>
+</button>
+<!-- Category 2: 本地 Mock · Map Local -->
+<button class="category-item w-full text-left p-2.5 rounded-xl bg-transparent hover:bg-surface-container-high/60 border border-transparent flex items-start gap-2.5 transition-all active:scale-[0.99]" data-category="mock">
+<div class="w-8 h-8 rounded-lg bg-indigo-map/15 border border-indigo-map/25 flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[18px] text-indigo-map">description</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-1.5">
+<span class="font-body-md text-body-md font-semibold text-frost-ink truncate">本地 Mock · Map Local</span>
+<span class="px-1.5 py-0.5 rounded-full bg-surface-container-highest text-cool-ink font-telemetry-num text-telemetry-num leading-none">1/1</span>
+</div>
+<p class="font-body-sm text-body-sm text-cool-ink mt-0.5 line-clamp-2">不连服务器，直接返回本地假数据</p>
+</div>
+</button>
+<!-- Category 3: 环境转发 · Map Remote -->
+<button class="category-item w-full text-left p-2.5 rounded-xl bg-transparent hover:bg-surface-container-high/60 border border-transparent flex items-start gap-2.5 transition-all active:scale-[0.99]" data-category="remote">
+<div class="w-8 h-8 rounded-lg bg-teal-rewrite/15 border border-teal-rewrite/25 flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[18px] text-teal-rewrite">alt_route</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-1.5">
+<span class="font-body-md text-body-md font-semibold text-frost-ink truncate">环境转发 · Map Remote</span>
+</div>
+<p class="font-body-sm text-body-sm text-cool-ink mt-0.5 line-clamp-2">将线上接口切到 localhost 测试服</p>
+</div>
+</button>
+<!-- Category 4: 断点 Breakpoint -->
+<button class="category-item w-full text-left p-2.5 rounded-xl bg-transparent hover:bg-surface-container-high/60 border border-transparent flex items-start gap-2.5 transition-all active:scale-[0.99]" data-category="breakpoint">
+<div class="w-8 h-8 rounded-lg bg-amber-caution/15 border border-amber-caution/25 flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[18px] text-amber-caution">pause_circle</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-1.5">
+<span class="font-body-md text-body-md font-semibold text-frost-ink truncate">断点 Breakpoint</span>
+</div>
+<p class="font-body-sm text-body-sm text-cool-ink mt-0.5 line-clamp-2">命中时暂停，手动修改后再放行</p>
+</div>
+</button>
+<!-- Category 5: 不解密旁路 -->
+<button class="category-item w-full text-left p-2.5 rounded-xl bg-transparent hover:bg-surface-container-high/60 border border-transparent flex items-start gap-2.5 transition-all active:scale-[0.99]" data-category="bypass">
+<div class="w-8 h-8 rounded-lg bg-coral-alert/15 border border-coral-alert/25 flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[18px] text-coral-alert">gpp_bad</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-1.5">
+<span class="font-body-md text-body-md font-semibold text-frost-ink truncate">不解密旁路</span>
+</div>
+<p class="font-body-sm text-body-sm text-cool-ink mt-0.5 line-clamp-2">跳过证书固定 App 避免报错</p>
+</div>
+</button>
+</aside>
+<!-- Middle Rule List (w-[300px]) -->
+<section class="w-[300px] shrink-0 bg-satin-graphite border-r border-structural-border flex flex-col min-h-0">
+<div class="px-3.5 py-2.5 border-b border-structural-border flex items-center justify-between">
+<span class="font-body-sm text-body-sm font-medium text-cool-ink">当前规则 (3)</span>
+<span class="font-telemetry-num text-telemetry-num text-muted-ink">按优先级匹配</span>
+</div>
+<div class="flex-1 overflow-y-auto p-2 space-y-1.5" id="rule-list">
+<!-- Rule Row 1 (Selected) -->
+<div class="rule-row p-2.5 rounded-xl bg-elevated-card border border-precision-cobalt/35 specular-rim-top cursor-pointer transition-all">
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2 min-w-0">
+<label class="relative inline-flex items-center cursor-pointer shrink-0">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-7 h-4 bg-surface-container-highest rounded-full peer peer-checked:bg-precision-cobalt transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-frost-ink after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-3"></div>
+</label>
+<span class="font-body-md text-body-md font-medium text-frost-ink truncate">会员状态强制开启</span>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-teal-rewrite/15 text-teal-rewrite font-body-sm text-body-sm leading-none shrink-0">改写</span>
+</div>
+<div class="mt-1.5 pl-9 font-telemetry-num text-telemetry-num text-cool-ink truncate">*.shop.dev/v1/user/*</div>
+</div>
+<!-- Rule Row 2 -->
+<div class="rule-row p-2.5 rounded-xl bg-transparent hover:bg-surface-container-high/50 border border-transparent cursor-pointer transition-all">
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2 min-w-0">
+<label class="relative inline-flex items-center cursor-pointer shrink-0">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-7 h-4 bg-surface-container-highest rounded-full peer peer-checked:bg-precision-cobalt transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-frost-ink after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-3"></div>
+</label>
+<span class="font-body-md text-body-md font-medium text-frost-ink truncate">订单列表本地假数据</span>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-indigo-map/15 text-indigo-map font-body-sm text-body-sm leading-none shrink-0">本地 Mock</span>
+</div>
+<div class="mt-1.5 pl-9 font-telemetry-num text-telemetry-num text-cool-ink truncate">api.shop.dev/v2/orders</div>
+</div>
+<!-- Rule Row 3 (Disabled) -->
+<div class="rule-row p-2.5 rounded-xl bg-transparent hover:bg-surface-container-high/50 border border-transparent cursor-pointer transition-all opacity-75">
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2 min-w-0">
+<label class="relative inline-flex items-center cursor-pointer shrink-0">
+<input class="sr-only peer" type="checkbox"/>
+<div class="w-7 h-4 bg-surface-container-highest rounded-full peer peer-checked:bg-precision-cobalt transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-frost-ink after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-3"></div>
+</label>
+<span class="font-body-md text-body-md font-medium text-frost-ink truncate">支付网关 500 容错测试</span>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-coral-alert/15 text-coral-alert font-body-sm text-body-sm leading-none shrink-0">状态码</span>
+</div>
+<div class="mt-1.5 pl-9 font-telemetry-num text-telemetry-num text-cool-ink truncate">pay.shop.dev/checkout</div>
+</div>
+</div>
+<!-- Bottom Toolbar -->
+<div class="h-10 px-3 border-t border-structural-border bg-frosted-slate/60 flex items-center justify-between shrink-0">
+<div class="flex items-center gap-1">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container-high text-cool-ink hover:text-frost-ink flex items-center justify-center transition-colors" title="添加规则">
+<span class="material-symbols-outlined text-[18px]">add</span>
+</button>
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container-high text-cool-ink hover:text-coral-alert flex items-center justify-center transition-colors" title="删除规则">
+<span class="material-symbols-outlined text-[18px]">remove</span>
+</button>
+</div>
+<div class="flex items-center gap-1">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container-high text-cool-ink hover:text-frost-ink flex items-center justify-center transition-colors" title="上移优先级">
+<span class="material-symbols-outlined text-[18px]">arrow_upward</span>
+</button>
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container-high text-cool-ink hover:text-frost-ink flex items-center justify-center transition-colors" title="下移优先级">
+<span class="material-symbols-outlined text-[18px]">arrow_downward</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Right Template Gallery & Natural Language Preview Pane (flex-1) -->
+<main class="flex-1 bg-obsidian-canvas p-5 overflow-y-auto flex flex-col gap-5">
+<!-- Top Elevated Satin Card: Natural Language Preview -->
+<div class="p-4 rounded-xl bg-elevated-card border border-structural-border specular-rim-top">
+<div class="flex items-center gap-2 mb-2.5">
+<div class="w-6 h-6 rounded-md bg-precision-cobalt/15 border border-precision-cobalt/25 flex items-center justify-center">
+<span class="material-symbols-outlined text-[15px] text-precision-cobalt">auto_awesome</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm font-semibold text-frost-ink">规则效果预览（自然语言实时翻译）</h2>
+</div>
+<p class="font-body-lg text-body-lg text-on-surface leading-relaxed">
+            当任意请求匹配主机
+            <code class="px-1.5 py-0.5 mx-0.5 rounded bg-surface-container-high border border-structural-border font-telemetry-num text-telemetry-num text-precision-cobalt">*.shop.dev</code>
+            且路径为
+            <code class="px-1.5 py-0.5 mx-0.5 rounded bg-surface-container-high border border-structural-border font-telemetry-num text-telemetry-num text-precision-cobalt">/v1/user/*</code>
+            时，自动将响应正文中的
+            <code class="px-1.5 py-0.5 mx-0.5 rounded bg-coral-alert/15 border border-coral-alert/25 font-telemetry-num text-telemetry-num text-coral-alert">"vip":false</code>
+            替换为
+            <code class="px-1.5 py-0.5 mx-0.5 rounded bg-emerald-success/15 border border-emerald-success/25 font-telemetry-num text-telemetry-num text-emerald-success">"vip":true</code>。
+          </p>
+</div>
+<!-- Middle Section: 2x2 Template Gallery -->
+<div>
+<div class="flex items-center justify-between mb-3">
+<h3 class="font-headline-sm text-headline-sm font-semibold text-frost-ink">常用场景模板（点一下立即生成可编辑规则）</h3>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+<!-- Template Card 1 -->
+<button class="template-card group text-left p-4 rounded-xl bg-satin-graphite hover:bg-elevated-card border border-structural-border hover:border-precision-cobalt/40 specular-rim-top flex items-start gap-3 transition-all active:scale-[0.99]">
+<div class="w-9 h-9 rounded-lg bg-precision-cobalt/15 border border-precision-cobalt/25 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px] text-precision-cobalt">code</span>
+</div>
+<div class="min-w-0">
+<div class="font-body-md text-body-md font-semibold text-frost-ink group-hover:text-precision-cobalt transition-colors">替换 JSON 字段</div>
+<p class="font-body-sm text-body-sm text-cool-ink mt-1">快速修改接口返回值测试会员或开关态</p>
+</div>
+</button>
+<!-- Template Card 2 -->
+<button class="template-card group text-left p-4 rounded-xl bg-satin-graphite hover:bg-elevated-card border border-structural-border hover:border-teal-rewrite/40 specular-rim-top flex items-start gap-3 transition-all active:scale-[0.99]">
+<div class="w-9 h-9 rounded-lg bg-teal-rewrite/15 border border-teal-rewrite/25 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px] text-teal-rewrite">label</span>
+</div>
+<div class="min-w-0">
+<div class="font-body-md text-body-md font-semibold text-frost-ink group-hover:text-teal-rewrite transition-colors">追加调试请求头</div>
+<p class="font-body-sm text-body-sm text-cool-ink mt-1">自动注入 X-Debug 或灰度染色 Header</p>
+</div>
+</button>
+<!-- Template Card 3 -->
+<button class="template-card group text-left p-4 rounded-xl bg-satin-graphite hover:bg-elevated-card border border-structural-border hover:border-coral-alert/40 specular-rim-top flex items-start gap-3 transition-all active:scale-[0.99]">
+<div class="w-9 h-9 rounded-lg bg-coral-alert/15 border border-coral-alert/25 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px] text-coral-alert">warning</span>
+</div>
+<div class="min-w-0">
+<div class="font-body-md text-body-md font-semibold text-frost-ink group-hover:text-coral-alert transition-colors">模拟 500 服务端异常</div>
+<p class="font-body-sm text-body-sm text-cool-ink mt-1">验证前端容错与错误提示界面</p>
+</div>
+</button>
+<!-- Template Card 4 -->
+<button class="template-card group text-left p-4 rounded-xl bg-satin-graphite hover:bg-elevated-card border border-structural-border hover:border-indigo-map/40 specular-rim-top flex items-start gap-3 transition-all active:scale-[0.99]">
+<div class="w-9 h-9 rounded-lg bg-indigo-map/15 border border-indigo-map/25 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px] text-indigo-map">database</span>
+</div>
+<div class="min-w-0">
+<div class="font-body-md text-body-md font-semibold text-frost-ink group-hover:text-indigo-map transition-colors">本地 JSON Mock 接口</div>
+<p class="font-body-sm text-body-sm text-cool-ink mt-1">返回自定义 200 JSON 无需等后端联调</p>
+</div>
+</button>
+</div>
+</div>
+<!-- Bottom Quick Form Preview & Live URL Matcher -->
+<div class="mt-auto p-4 rounded-xl bg-satin-graphite border border-structural-border specular-rim-top space-y-3.5">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+<div>
+<label class="block font-body-sm text-body-sm text-cool-ink mb-1.5">主机模式 (Host)</label>
+<input class="w-full h-9 px-3 rounded-lg bg-obsidian-canvas border border-structural-border focus:border-precision-cobalt focus:ring-1 focus:ring-precision-cobalt font-telemetry-num text-telemetry-num text-frost-ink outline-none transition-all" id="input-host" type="text" value="*.shop.dev"/>
+</div>
+<div>
+<label class="block font-body-sm text-body-sm text-cool-ink mb-1.5">路径模式 (Path)</label>
+<input class="w-full h-9 px-3 rounded-lg bg-obsidian-canvas border border-structural-border focus:border-precision-cobalt focus:ring-1 focus:ring-precision-cobalt font-telemetry-num text-telemetry-num text-frost-ink outline-none transition-all" id="input-path" type="text" value="/v1/user/*"/>
+</div>
+</div>
+<div class="pt-1">
+<label class="block font-body-sm text-body-sm text-cool-ink mb-1.5">粘贴 URL 实时测试是否命中</label>
+<div class="relative flex items-center">
+<span class="material-symbols-outlined text-[16px] text-muted-ink absolute left-3">link</span>
+<input class="w-full h-9 pl-9 pr-24 rounded-lg bg-obsidian-canvas border border-structural-border focus:border-precision-cobalt focus:ring-1 focus:ring-precision-cobalt font-telemetry-num text-telemetry-num text-frost-ink outline-none transition-all" id="input-test-url" type="text" value="https://api.shop.dev/v1/user/profile"/>
+<div class="absolute right-2 px-2 py-0.5 rounded-full bg-emerald-success/15 border border-emerald-success/30 text-emerald-success font-body-sm text-body-sm flex items-center gap-1" id="match-pill">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+<span>已命中</span>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<script>
+    // Interactive Category Selection
+    const categoryItems = document.querySelectorAll('.category-item');
+    categoryItems.forEach(item => {
+      item.addEventListener('click', () => {
+        categoryItems.forEach(c => {
+          c.classList.remove('bg-precision-cobalt/10', 'border-precision-cobalt/35', 'specular-rim-top');
+          c.classList.add('bg-transparent', 'border-transparent');
+        });
+        item.classList.remove('bg-transparent', 'border-transparent');
+        item.classList.add('bg-precision-cobalt/10', 'border-precision-cobalt/35', 'specular-rim-top');
+      });
+    });
+
+    // Live URL Match Tester
+    const hostInput = document.getElementById('input-host');
+    const pathInput = document.getElementById('input-path');
+    const urlInput = document.getElementById('input-test-url');
+    const matchPill = document.getElementById('match-pill');
+
+    function wildcardToRegex(pattern) {
+      const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+      return new RegExp('^' + escaped + '$');
+    }
+
+    function checkMatch() {
+      try {
+        const url = new URL(urlInput.value.trim());
+        const hostRegex = wildcardToRegex(hostInput.value.trim() || '*');
+        const pathRegex = wildcardToRegex(pathInput.value.trim() || '*');
+        const isMatch = hostRegex.test(url.hostname) && pathRegex.test(url.pathname);
+
+        if (isMatch) {
+          matchPill.className = 'absolute right-2 px-2 py-0.5 rounded-full bg-emerald-success/15 border border-emerald-success/30 text-emerald-success font-body-sm text-body-sm flex items-center gap-1';
+          matchPill.innerHTML = '<span class="material-symbols-outlined text-[14px]">check_circle</span><span>已命中</span>';
+        } else {
+          matchPill.className = 'absolute right-2 px-2 py-0.5 rounded-full bg-surface-container-highest border border-structural-border text-cool-ink font-body-sm text-body-sm flex items-center gap-1';
+          matchPill.innerHTML = '<span class="material-symbols-outlined text-[14px]">cancel</span><span>未命中</span>';
+        }
+      } catch {
+        matchPill.className = 'absolute right-2 px-2 py-0.5 rounded-full bg-surface-container-highest border border-structural-border text-cool-ink font-body-sm text-body-sm flex items-center gap-1';
+        matchPill.innerHTML = '<span class="material-symbols-outlined text-[14px]">help</span><span>URL 无效</span>';
+      }
+    }
+
+    [hostInput, pathInput, urlInput].forEach(el => el.addEventListener('input', checkMatch));
+  </script>
+</body></html>

@@ -1,0 +1,50 @@
+{
+  "projectId": "9794101999200371649",
+  "title": "Flowkit Quantumult X Native Style",
+  "designSystemAsset": "assets/e4262e68ff9e4c90887d54e9c1df9ffd",
+  "designMdSourceScreen": "projects/9794101999200371649/screens/8717698039863975823",
+  "screens": [
+    {
+      "slug": "qx-mac-workstation-light",
+      "title": "macOS 工作台（浅色原生）",
+      "screenId": "3ed921db7e75476ea3a2ac8a90a0d6ab",
+      "deviceType": "DESKTOP",
+      "file": "qx-mac-workstation-light.html"
+    },
+    {
+      "slug": "qx-mac-workstation-dark",
+      "title": "macOS 工作台（纯黑暗色）",
+      "screenId": "580f2af95971416ab4debcc88b5b18e6",
+      "deviceType": "DESKTOP",
+      "file": "qx-mac-workstation-dark.html"
+    },
+    {
+      "slug": "qx-mobile-light",
+      "title": "手机控制中心（浅色 · 圈X风）",
+      "screenId": "3604915f3cb84707a43d3cc014be5520",
+      "deviceType": "MOBILE",
+      "file": "qx-mobile-light.html"
+    },
+    {
+      "slug": "qx-mobile-dark",
+      "title": "手机控制中心（纯黑暗色）",
+      "screenId": "b60ad436e7654534a2b224c1cdcbfa21",
+      "deviceType": "MOBILE",
+      "file": "qx-mobile-dark.html"
+    },
+    {
+      "slug": "qx-mac-welcome-step1",
+      "title": "新手引导 Step 1 · 功能介绍",
+      "screenId": "8e9de7194bff49b594ff5b69e77468c1",
+      "deviceType": "DESKTOP",
+      "file": "qx-mac-welcome-step1.html"
+    },
+    {
+      "slug": "qx-mac-phone-step4",
+      "title": "新手引导 Step 4 · 手机怎么连",
+      "screenId": "c99dcbcc3f7e405a81ef868e2e1d3bd9",
+      "deviceType": "DESKTOP",
+      "file": "qx-mac-phone-step4.html"
+    }
+  ]
+}

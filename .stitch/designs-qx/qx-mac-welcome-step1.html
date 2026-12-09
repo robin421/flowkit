@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>欢迎使用 Flowkit</title>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "inverse-on-surface": "#eef0fc",
+            "primary-fixed": "#d8e2ff",
+            "inverse-surface": "#2d3039",
+            "surface-container-high": "#e6e8f3",
+            "pure-ceramic-card": "#FFFFFF",
+            "surface-variant": "#e0e2ed",
+            "system-orange": "#FF9500",
+            "on-primary": "#ffffff",
+            "on-primary-fixed": "#001a41",
+            "background": "#f9f9ff",
+            "on-secondary-fixed": "#002107",
+            "system-indigo": "#5856D6",
+            "secondary": "#006e28",
+            "system-red": "#FF3B30",
+            "surface-container-lowest": "#ffffff",
+            "error": "#ba1a1a",
+            "tertiary-fixed-dim": "#ffb595",
+            "error-container": "#ffdad6",
+            "on-error": "#ffffff",
+            "on-tertiary-fixed": "#351000",
+            "system-grouped-canvas": "#F2F2F7",
+            "surface-container-low": "#f1f3fe",
+            "on-secondary-container": "#00732a",
+            "secondary-container": "#6ffb85",
+            "outline": "#717786",
+            "tertiary": "#9e3d00",
+            "primary": "#0058bc",
+            "on-secondary": "#ffffff",
+            "outline-variant": "#c1c6d7",
+            "on-surface-variant": "#414755",
+            "true-obsidian-canvas": "#0B0B0D",
+            "system-teal": "#30B0C7",
+            "secondary-ink": "#8E8E93",
+            "surface": "#f9f9ff",
+            "secondary-fixed-dim": "#53e16f",
+            "surface-container": "#ecedf9",
+            "surface-container-highest": "#e0e2ed",
+            "primary-container": "#0070eb",
+            "primary-ink": "#1C1C1E",
+            "on-tertiary-fixed-variant": "#7c2e00",
+            "on-secondary-fixed-variant": "#00531c",
+            "secondary-fixed": "#72fe88",
+            "neutral-graphite-card": "#1C1C1E",
+            "tertiary-container": "#c64f00",
+            "on-tertiary-container": "#fffbff",
+            "tertiary-ink": "#AEAEB2",
+            "surface-dim": "#d8d9e5",
+            "on-surface": "#181c23",
+            "on-background": "#181c23",
+            "surface-bright": "#f9f9ff",
+            "on-error-container": "#93000a",
+            "on-primary-fixed-variant": "#004493",
+            "on-primary-container": "#fefcff",
+            "primary-fixed-dim": "#adc6ff",
+            "on-tertiary": "#ffffff",
+            "inverse-primary": "#adc6ff",
+            "elevated-graphite": "#2C2C2E",
+            "surface-tint": "#005bc1",
+            "tertiary-fixed": "#ffdbcc"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xs": "4px",
+            "space-lg": "24px",
+            "space-md": "16px",
+            "space-xl": "32px",
+            "margin": "16px",
+            "gutter": "16px",
+            "space-sm": "8px"
+          },
+          "fontFamily": {
+            "monospace": [
+              "\"SF Mono, JetBrains Mono, monospace\""
+            ],
+            "headline-md": [
+              "\"-apple-system, SF Pro Display, sans-serif\""
+            ],
+            "body-md": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "body-sm": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "caption": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "headline-lg": [
+              "\"-apple-system, SF Pro Display, sans-serif\""
+            ],
+            "headline-sm": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "body-lg": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ]
+          },
+          "fontSize": {
+            "monospace": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-md": [
+              "22px",
+              {
+                "lineHeight": "28px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "600"
+              }
+            ],
+            "body-md": [
+              "14px",
+              {
+                "lineHeight": "18px",
+                "fontWeight": "500"
+              }
+            ],
+            "body-sm": [
+              "13px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "400"
+              }
+            ],
+            "caption": [
+              "12px",
+              {
+                "lineHeight": "15px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-lg": [
+              "28px",
+              {
+                "lineHeight": "34px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "700"
+              }
+            ],
+            "headline-sm": [
+              "17px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "600"
+              }
+            ],
+            "body-lg": [
+              "15px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "400"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+    }
+    .macos-sheet-shadow {
+      box-shadow: 0 24px 60px -12px rgba(24, 28, 35, 0.14), 0 4px 16px -2px rgba(24, 28, 35, 0.05);
+    }
+    .icon-tile-shadow {
+      box-shadow: 0 4px 12px rgba(24, 28, 35, 0.12);
+    }
+  </style>
+</head>
+<body class="min-h-screen w-full flex items-center justify-center p-6 bg-system-grouped-canvas relative overflow-hidden antialiased">
+<div class="absolute inset-0 bg-cover bg-center scale-105" data-alt="An abstract, softly blurred macOS desktop wallpaper featuring smooth, flowing gradients of pure ceramic white, pale silver, and subtle hints of cool sky blue and lavender. The lighting is bright, airy, and diffused, creating a serene, minimalist light-mode atmosphere that evokes native Apple software elegance." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAie736wm3UnEin1_BPL89e2fabe_xJVSx-jsxwiduXPR90bNKH7PX0AVRVGmZt8hxlm9qTnjtAPur41GkAx_KN72OqLtti1SSFnoKbZnSFHijAOGNDJ9RymZ--m6vwZUlR150AkG2Ht1nUHW1skXVOfYvpEjFJH5mWq4t25bJHKYb8RdKZ3qNRDXCR-d0Ix-hTSpoUfhQO9L_iPbDkOh7FK9ewl9g0nqreOOj8MSOStI3-o0yT_Eae4iqsOyBIIw')"></div>
+<div class="absolute inset-0 bg-pure-ceramic-card/40 backdrop-blur-2xl"></div>
+<main class="relative z-10 w-full max-w-xl bg-pure-ceramic-card rounded-xl macos-sheet-shadow px-10 py-9 flex flex-col items-center">
+<div class="flex flex-col items-center gap-2 mb-8">
+<div aria-valuemax="4" aria-valuemin="1" aria-valuenow="1" class="flex items-center gap-1.5" role="progressbar">
+<span class="w-6 h-1 rounded-full bg-primary-container"></span>
+<span class="w-6 h-1 rounded-full bg-surface-container-high"></span>
+<span class="w-6 h-1 rounded-full bg-surface-container-high"></span>
+<span class="w-6 h-1 rounded-full bg-surface-container-high"></span>
+</div>
+<span class="font-caption text-caption text-secondary-ink">步骤 1 / 4</span>
+</div>
+<header class="flex flex-col items-center text-center mb-9">
+<div class="w-14 h-14 rounded-xl bg-primary-ink text-pure-ceramic-card icon-tile-shadow flex items-center justify-center mb-5">
+<span class="material-symbols-outlined text-headline-lg">hub</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-primary-ink mb-2.5">欢迎使用 Flowkit</h1>
+<p class="font-body-lg text-body-lg text-secondary-ink max-w-md">
+        轻量、原生的 HTTP(S) 抓包与改包工具，两分钟即可完成配置。
+      </p>
+</header>
+<section class="w-full flex flex-col gap-6 mb-10">
+<div class="flex items-start gap-4">
+<div class="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center shrink-0 text-on-secondary">
+<span class="material-symbols-outlined text-headline-md">shield_lock</span>
+</div>
+<div class="flex flex-col gap-0.5 pt-0.5">
+<h2 class="font-headline-sm text-headline-sm text-primary-ink">HTTPS 实时抓包与解密</h2>
+<p class="font-body-sm text-body-sm text-secondary-ink">
+            一键信任本机证书并接管系统代理，明文查看格式化 JSON 与耗时分段。
+          </p>
+</div>
+</div>
+<div class="flex items-start gap-4">
+<div class="w-10 h-10 rounded-lg bg-system-indigo flex items-center justify-center shrink-0 text-on-primary">
+<span class="material-symbols-outlined text-headline-md">auto_fix_high</span>
+</div>
+<div class="flex flex-col gap-0.5 pt-0.5">
+<h2 class="font-headline-sm text-headline-sm text-primary-ink">Rewrite 改写与本地 Mock</h2>
+<p class="font-body-sm text-body-sm text-secondary-ink">
+            替换接口字段或状态码，右键任意请求即可 Map Local 返回本地假数据。
+          </p>
+</div>
+</div>
+<div class="flex items-start gap-4">
+<div class="w-10 h-10 rounded-lg bg-system-orange flex items-center justify-center shrink-0 text-on-primary">
+<span class="material-symbols-outlined text-headline-md">alt_route</span>
+</div>
+<div class="flex flex-col gap-0.5 pt-0.5">
+<h2 class="font-headline-sm text-headline-sm text-primary-ink">环境转发与请求断点</h2>
+<p class="font-body-sm text-body-sm text-secondary-ink">
+            将线上接口透明转发到 localhost，或命中请求时暂停手动修改后放行。
+          </p>
+</div>
+</div>
+<div class="flex items-start gap-4">
+<div class="w-10 h-10 rounded-lg bg-system-teal flex items-center justify-center shrink-0 text-on-primary">
+<span class="material-symbols-outlined text-headline-md">smartphone</span>
+</div>
+<div class="flex flex-col gap-0.5 pt-0.5">
+<h2 class="font-headline-sm text-headline-sm text-primary-ink">iPhone 与 Android 手机抓包</h2>
+<p class="font-body-sm text-body-sm text-secondary-ink">
+            局域网扫码免密配对，手机流量实时同步到 Mac 端分析与改包。
+          </p>
+</div>
+</div>
+</section>
+<footer class="flex flex-col items-center gap-3.5 w-full">
+<button class="bg-primary-container hover:bg-primary text-on-primary font-body-md text-body-md px-8 py-3 rounded-full shadow-sm transition-all duration-150 active:scale-95" type="button">
+        开始配置（证书与代理）
+      </button>
+<button class="font-body-sm text-body-sm text-secondary-ink hover:text-primary-ink transition-colors duration-150 py-1" type="button">
+        稍后再配置
+      </button>
+</footer>
+</main>
+</body></html>

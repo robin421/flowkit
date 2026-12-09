@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>Flowkit - 控制</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary-container": "#6ffb85",
+            "on-background": "#181c23",
+            "system-red": "#FF3B30",
+            "background": "#f9f9ff",
+            "on-error": "#ffffff",
+            "surface-dim": "#d8d9e5",
+            "on-secondary-fixed-variant": "#00531c",
+            "surface": "#f9f9ff",
+            "system-orange": "#FF9500",
+            "on-surface": "#181c23",
+            "tertiary-fixed": "#ffdbcc",
+            "secondary-fixed": "#72fe88",
+            "surface-container": "#ecedf9",
+            "system-grouped-canvas": "#F2F2F7",
+            "tertiary-container": "#c64f00",
+            "surface-container-low": "#f1f3fe",
+            "system-indigo": "#5856D6",
+            "on-tertiary": "#ffffff",
+            "surface-tint": "#005bc1",
+            "on-secondary": "#ffffff",
+            "inverse-surface": "#2d3039",
+            "tertiary-ink": "#AEAEB2",
+            "on-primary-container": "#fefcff",
+            "tertiary-fixed-dim": "#ffb595",
+            "surface-variant": "#e0e2ed",
+            "surface-bright": "#f9f9ff",
+            "on-secondary-container": "#00732a",
+            "on-tertiary-fixed-variant": "#7c2e00",
+            "true-obsidian-canvas": "#0B0B0D",
+            "primary": "#0058bc",
+            "primary-fixed": "#d8e2ff",
+            "primary-ink": "#1C1C1E",
+            "outline": "#717786",
+            "secondary": "#006e28",
+            "surface-container-high": "#e6e8f3",
+            "on-primary-fixed-variant": "#004493",
+            "primary-fixed-dim": "#adc6ff",
+            "outline-variant": "#c1c6d7",
+            "on-secondary-fixed": "#002107",
+            "elevated-graphite": "#2C2C2E",
+            "on-primary-fixed": "#001a41",
+            "primary-container": "#0070eb",
+            "surface-container-highest": "#e0e2ed",
+            "neutral-graphite-card": "#1C1C1E",
+            "inverse-primary": "#adc6ff",
+            "on-tertiary-fixed": "#351000",
+            "surface-container-lowest": "#ffffff",
+            "error": "#ba1a1a",
+            "secondary-fixed-dim": "#53e16f",
+            "error-container": "#ffdad6",
+            "secondary-ink": "#8E8E93",
+            "tertiary": "#9e3d00",
+            "on-surface-variant": "#414755",
+            "pure-ceramic-card": "#FFFFFF",
+            "on-error-container": "#93000a",
+            "system-teal": "#30B0C7",
+            "on-primary": "#ffffff",
+            "on-tertiary-container": "#fffbff",
+            "inverse-on-surface": "#eef0fc"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xl": "32px",
+            "margin": "16px",
+            "space-sm": "8px",
+            "space-xs": "4px",
+            "space-lg": "24px",
+            "gutter": "16px",
+            "space-md": "16px"
+          },
+          "fontFamily": {
+            "monospace": [
+              "\"SF Mono, JetBrains Mono, monospace\""
+            ],
+            "body-sm": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "headline-sm": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "body-md": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "body-lg": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "caption": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "headline-md": [
+              "\"-apple-system, SF Pro Display, sans-serif\""
+            ],
+            "headline-lg": [
+              "\"-apple-system, SF Pro Display, sans-serif\""
+            ]
+          },
+          "fontSize": {
+            "monospace": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "400"
+              }
+            ],
+            "body-sm": [
+              "13px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-sm": [
+              "17px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "600"
+              }
+            ],
+            "body-md": [
+              "14px",
+              {
+                "lineHeight": "18px",
+                "fontWeight": "500"
+              }
+            ],
+            "body-lg": [
+              "15px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "400"
+              }
+            ],
+            "caption": [
+              "12px",
+              {
+                "lineHeight": "15px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-md": [
+              "22px",
+              {
+                "lineHeight": "28px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-lg": [
+              "28px",
+              {
+                "lineHeight": "34px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "700"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      -webkit-tap-highlight-color: transparent;
+      -webkit-font-smoothing: antialiased;
+    }
+    .ios-divider {
+      height: 0.5px;
+      background-color: rgba(255, 255, 255, 0.09);
+    }
+    .ambient-card {
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head>
+<body class="bg-[#000000] text-white min-h-screen flex flex-col">
+<!-- TopAppBar -->
+<header class="sticky top-0 z-40 flex justify-between items-center w-full px-space-md py-space-sm bg-[rgba(28,28,30,0.82)] backdrop-blur-xl border-b border-white/[0.06]">
+<div class="flex items-center gap-space-sm">
+<h1 class="font-headline-lg text-headline-lg text-white tracking-tight">Flowkit</h1>
+</div>
+<div class="flex items-center gap-space-sm">
+<button aria-label="帮助与指南" class="w-8 h-8 rounded-full bg-elevated-graphite flex items-center justify-center text-secondary-ink hover:text-white active:scale-95 transition-all duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]">help</span>
+</button>
+<button class="flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-secondary text-on-secondary active:scale-95 transition-all duration-150 shadow-sm" id="master-toggle" type="button">
+<span class="w-2 h-2 rounded-full bg-secondary-fixed animate-pulse" id="master-dot"></span>
+<span class="font-body-sm text-body-sm font-semibold" id="master-label">抓包中</span>
+<span class="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">bolt</span>
+</span>
+</button>
+</div>
+</header>
+<!-- Main Content -->
+<main class="flex-1 w-full max-w-md mx-auto px-space-md pt-space-sm pb-28 space-y-space-lg">
+<!-- 2x2 Control Center Bento Module Grid -->
+<section aria-label="核心控制模块" class="grid grid-cols-2 gap-3">
+<!-- Tile 1: HTTPS 解密 -->
+<button class="bento-tile text-left bg-neutral-graphite-card rounded-2xl p-3.5 ambient-card active:scale-95 transition-all duration-150 flex flex-col justify-between min-h-[112px]" data-tile="https" type="button">
+<div class="flex items-start justify-between w-full">
+<div class="w-[30px] h-[30px] rounded-[8px] bg-[#34C759] flex items-center justify-center text-white">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">shield_lock</span>
+</div>
+<span class="tile-dot w-2 h-2 rounded-full bg-secondary-fixed-dim mt-1"></span>
+</div>
+<div class="mt-3">
+<div class="font-headline-sm text-headline-sm text-white">HTTPS 解密</div>
+<div class="font-caption text-caption text-secondary-ink mt-0.5">CA 证书已信任</div>
+</div>
+</button>
+<!-- Tile 2: 重写规则 -->
+<button class="bento-tile text-left bg-neutral-graphite-card rounded-2xl p-3.5 ambient-card active:scale-95 transition-all duration-150 flex flex-col justify-between min-h-[112px]" data-tile="rewrite" type="button">
+<div class="flex items-start justify-between w-full">
+<div class="w-[30px] h-[30px] rounded-[8px] bg-system-indigo flex items-center justify-center text-white">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">auto_fix_high</span>
+</div>
+<span class="tile-dot w-2 h-2 rounded-full bg-secondary-fixed-dim mt-1"></span>
+</div>
+<div class="mt-3">
+<div class="font-headline-sm text-headline-sm text-white">重写规则</div>
+<div class="font-caption text-caption text-secondary-ink mt-0.5">3 条规则生效中</div>
+</div>
+</button>
+<!-- Tile 3: 本地 Mock -->
+<button class="bento-tile text-left bg-neutral-graphite-card rounded-2xl p-3.5 ambient-card active:scale-95 transition-all duration-150 flex flex-col justify-between min-h-[112px]" data-tile="mock" type="button">
+<div class="flex items-start justify-between w-full">
+<div class="w-[30px] h-[30px] rounded-[8px] bg-system-teal flex items-center justify-center text-white">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">description</span>
+</div>
+<span class="tile-dot w-2 h-2 rounded-full bg-secondary-fixed-dim mt-1"></span>
+</div>
+<div class="mt-3">
+<div class="font-headline-sm text-headline-sm text-white">本地 Mock</div>
+<div class="font-caption text-caption text-secondary-ink mt-0.5">1 个接口已拦截</div>
+</div>
+</button>
+<!-- Tile 4: 配对 Mac -->
+<button class="bento-tile text-left bg-neutral-graphite-card rounded-2xl p-3.5 ambient-card active:scale-95 transition-all duration-150 flex flex-col justify-between min-h-[112px]" data-tile="mac" type="button">
+<div class="flex items-start justify-between w-full">
+<div class="w-[30px] h-[30px] rounded-[8px] bg-[#007AFF] flex items-center justify-center text-white">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">qr_code_2</span>
+</div>
+<span class="tile-dot w-2 h-2 rounded-full bg-secondary-fixed-dim mt-1"></span>
+</div>
+<div class="mt-3">
+<div class="font-headline-sm text-headline-sm text-white">配对 Mac</div>
+<div class="font-caption text-caption text-secondary-ink mt-0.5">MacBook Pro 已连</div>
+</div>
+</button>
+</section>
+<!-- Inset-Grouped Card Section: 手机连接与抓包 -->
+<section aria-label="手机连接与抓包">
+<h2 class="font-body-sm text-body-sm text-secondary-ink px-space-md mb-2">手机连接与抓包</h2>
+<div class="bg-neutral-graphite-card rounded-[14px] ambient-card overflow-hidden">
+<!-- Row 1 -->
+<button class="w-full flex items-center justify-between px-space-md py-3 hover:bg-elevated-graphite/50 active:bg-elevated-graphite transition-colors" type="button">
+<div class="flex items-center gap-3">
+<div class="w-[30px] h-[30px] rounded-[8px] bg-[#007AFF] flex items-center justify-center text-white shrink-0">
+<span class="material-symbols-outlined text-[18px]">qr_code_scanner</span>
+</div>
+<span class="font-body-lg text-body-lg text-white">扫码一键配对 Mac</span>
+</div>
+<div class="flex items-center gap-1">
+<span class="font-body-md text-body-md text-[#0A84FF]">扫描</span>
+<span class="material-symbols-outlined text-[18px] text-[#636366]">chevron_right</span>
+</div>
+</button>
+<div class="ios-divider ml-[58px]"></div>
+<!-- Row 2 -->
+<button class="w-full flex items-center justify-between px-space-md py-3 hover:bg-elevated-graphite/50 active:bg-elevated-graphite transition-colors" type="button">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-[30px] h-[30px] rounded-[8px] bg-[#34C759] flex items-center justify-center text-white shrink-0">
+<span class="material-symbols-outlined text-[18px]">laptop_mac</span>
+</div>
+<span class="font-body-lg text-body-lg text-white truncate">MacBook Pro · 192.168.1.24</span>
+</div>
+<div class="flex items-center gap-1 shrink-0">
+<span class="font-body-sm text-body-sm text-secondary-ink">已连接</span>
+<span class="material-symbols-outlined text-[18px] text-[#636366]">chevron_right</span>
+</div>
+</button>
+<div class="ios-divider ml-[58px]"></div>
+<!-- Row 3 -->
+<button class="w-full flex items-center justify-between px-space-md py-3 hover:bg-elevated-graphite/50 active:bg-elevated-graphite transition-colors" type="button">
+<div class="flex items-center gap-3">
+<div class="w-[30px] h-[30px] rounded-[8px] bg-secondary-ink flex items-center justify-center text-white shrink-0">
+<span class="material-symbols-outlined text-[18px]">tune</span>
+</div>
+<span class="font-body-lg text-body-lg text-white">手动输入 IP 与端口</span>
+</div>
+<div class="flex items-center">
+<span class="material-symbols-outlined text-[18px] text-[#636366]">chevron_right</span>
+</div>
+</button>
+</div>
+</section>
+<!-- Inset-Grouped Card Section: 新手引导与证书 -->
+<section aria-label="新手引导与证书">
+<h2 class="font-body-sm text-body-sm text-secondary-ink px-space-md mb-2">新手引导与证书</h2>
+<div class="bg-neutral-graphite-card rounded-[14px] ambient-card overflow-hidden">
+<!-- Row 1 -->
+<button class="w-full flex items-center justify-between px-space-md py-3 hover:bg-elevated-graphite/50 active:bg-elevated-graphite transition-colors" type="button">
+<div class="flex items-center gap-3">
+<div class="w-[30px] h-[30px] rounded-[8px] bg-system-orange flex items-center justify-center text-white shrink-0">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">verified_user</span>
+</div>
+<span class="font-body-lg text-body-lg text-white">安装与信任 HTTPS 证书</span>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<span class="font-caption text-caption text-secondary-ink bg-elevated-graphite px-2 py-0.5 rounded-full">查看步骤</span>
+<span class="material-symbols-outlined text-[18px] text-[#636366]">chevron_right</span>
+</div>
+</button>
+<div class="ios-divider ml-[58px]"></div>
+<!-- Row 2 -->
+<button class="w-full flex items-center justify-between px-space-md py-3 hover:bg-elevated-graphite/50 active:bg-elevated-graphite transition-colors" type="button">
+<div class="flex items-center gap-3">
+<div class="w-[30px] h-[30px] rounded-[8px] bg-system-indigo flex items-center justify-center text-white shrink-0">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">menu_book</span>
+</div>
+<span class="font-body-lg text-body-lg text-white">3 步上手与功能介绍</span>
+</div>
+<div class="flex items-center">
+<span class="material-symbols-outlined text-[18px] text-[#636366]">chevron_right</span>
+</div>
+</button>
+</div>
+</section>
+</main>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-space-sm py-space-xs bg-[rgba(28,28,30,0.82)] backdrop-blur-xl border-t border-white/[0.08]">
+<!-- Tab 1: 控制 (Active) -->
+<a class="flex flex-col items-center justify-center bg-elevated-graphite text-[#0A84FF] rounded-xl px-space-md py-space-xs active:scale-95 transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">tune</span>
+<span class="font-caption text-caption mt-0.5">控制</span>
+</a>
+<!-- Tab 2: 网络活动 -->
+<a class="flex flex-col items-center justify-center text-secondary-ink px-space-md py-space-xs hover:text-white active:scale-95 transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[22px]">monitoring</span>
+<span class="font-caption text-caption mt-0.5">网络活动</span>
+</a>
+<!-- Tab 3: 规则 -->
+<a class="flex flex-col items-center justify-center text-secondary-ink px-space-md py-space-xs hover:text-white active:scale-95 transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[22px]">rule</span>
+<span class="font-caption text-caption mt-0.5">规则</span>
+</a>
+</nav>
+<script>
+    const masterToggle = document.getElementById('master-toggle');
+    const masterLabel = document.getElementById('master-label');
+    const masterDot = document.getElementById('master-dot');
+    let isCapturing = true;
+
+    masterToggle.addEventListener('click', () => {
+      isCapturing = !isCapturing;
+      if (isCapturing) {
+        masterToggle.classList.remove('bg-elevated-graphite', 'text-secondary-ink');
+        masterToggle.classList.add('bg-secondary', 'text-on-secondary');
+        masterDot.classList.remove('bg-tertiary-ink');
+        masterDot.classList.add('bg-secondary-fixed', 'animate-pulse');
+        masterLabel.textContent = '抓包中';
+      } else {
+        masterToggle.classList.remove('bg-secondary', 'text-on-secondary');
+        masterToggle.classList.add('bg-elevated-graphite', 'text-secondary-ink');
+        masterDot.classList.remove('bg-secondary-fixed', 'animate-pulse');
+        masterDot.classList.add('bg-tertiary-ink');
+        masterLabel.textContent = '已暂停';
+      }
+    });
+
+    document.querySelectorAll('.bento-tile').forEach(tile => {
+      tile.addEventListener('click', () => {
+        const dot = tile.querySelector('.tile-dot');
+        if (dot.classList.contains('bg-secondary-fixed-dim')) {
+          dot.classList.remove('bg-secondary-fixed-dim');
+          dot.classList.add('bg-tertiary-ink');
+        } else {
+          dot.classList.remove('bg-tertiary-ink');
+          dot.classList.add('bg-secondary-fixed-dim');
+        }
+      });
+    });
+  </script>
+</body></html>

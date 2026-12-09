@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Flowkit — macOS HTTP(S) 调试代理工作台</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "porcelain-backdrop": "#F3F5F8",
+            "ceramic-white": "#FFFFFF",
+            "frosted-mist": "rgba(246, 248, 251, 0.80)",
+            "graphite-ink": "#131720",
+            "slate-ink": "#5E6778",
+            "muted-slate": "#8C95A6",
+            "cobalt-accent": "#2563EB",
+            "hairline-border": "rgba(15, 23, 42, 0.08)",
+            "surface-subtle": "#F8FAFC",
+            "surface-hover": "#EFF3F8",
+            "surface-selected": "#EBF2FE",
+            "emerald-jewel": "#059669",
+            "amber-jewel": "#D97706",
+            "coral-jewel": "#E11D48",
+            "teal-jewel": "#0D9488",
+            "indigo-jewel": "#4F46E5"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "margin": "1.25rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "space-xl": "2rem",
+            "gutter": "1rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["Geist"],
+            "body-sm": ["Plus Jakarta Sans"],
+            "headline-sm": ["Geist"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "body-md": ["Plus Jakarta Sans"],
+            "telemetry-num": ["JetBrains Mono"],
+            "headline-md": ["Geist"]
+          },
+          "fontSize": {
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "headline-sm": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "body-lg": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "body-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "telemetry-num": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.02em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 16px;
+      line-height: 1;
+      vertical-align: middle;
+    }
+    .frosted-glass {
+      background-color: rgba(246, 248, 251, 0.80);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+    }
+    .specular-rim {
+      box-shadow: inset 0 1px 0 0 #FFFFFF;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(15, 23, 42, 0.14);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(15, 23, 42, 0.26);
+    }
+  </style>
+</head>
+<body class="bg-porcelain-backdrop text-graphite-ink font-body-md text-body-md antialiased selection:bg-cobalt-accent/20 selection:text-graphite-ink h-screen w-screen overflow-hidden flex flex-col">
+<!-- 1. Unified Top Toolbar (Frosted Mist Glass) -->
+<header class="frosted-glass border-b border-hairline-border specular-rim flex justify-between items-center w-full px-4 h-12 shrink-0 z-30">
+<!-- Left Cluster: Traffic Lights + Capture Pill + Clear -->
+<div class="flex items-center gap-4">
+<!-- macOS Sequoia Window Traffic Lights -->
+<div aria-label="窗口控制" class="flex items-center gap-2 pr-1">
+<span class="w-3 h-3 rounded-full bg-[#FF5F57] border border-black/10 inline-block shadow-sm"></span>
+<span class="w-3 h-3 rounded-full bg-[#FEBC2E] border border-black/10 inline-block shadow-sm"></span>
+<span class="w-3 h-3 rounded-full bg-[#28C840] border border-black/10 inline-block shadow-sm"></span>
+</div>
+<!-- Split Primary Capture Pill -->
+<div class="inline-flex items-center rounded-lg bg-ceramic-white border border-hairline-border shadow-sm specular-rim overflow-hidden">
+<button class="flex items-center gap-2 px-3 py-1.5 text-body-sm font-body-sm font-medium text-graphite-ink hover:bg-surface-hover transition-all duration-150 active:scale-95" id="capture-toggle-btn" type="button">
+<span class="relative flex h-2 w-2" id="capture-dot">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-jewel opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-jewel"></span>
+</span>
+<span id="capture-label">抓包中 · 停止</span>
+</button>
+<div class="w-px h-4 bg-hairline-border"></div>
+<button class="px-1.5 py-1.5 text-slate-ink hover:text-graphite-ink hover:bg-surface-hover transition-all duration-150 active:scale-95" title="切换代理模式：系统代理 / 仅端口 / 局域网" type="button">
+<span class="material-symbols-outlined">expand_more</span>
+</button>
+</div>
+<!-- Clear Button -->
+<button class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-body-sm font-body-sm text-slate-ink hover:bg-ceramic-white/80 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="material-symbols-outlined">delete_sweep</span>
+<span>清空</span>
+</button>
+</div>
+<!-- Right Cluster: Search Field + Action Pills -->
+<div class="flex items-center gap-2">
+<!-- Translucent Rounded Search Field -->
+<div class="relative flex items-center w-64">
+<span class="material-symbols-outlined absolute left-2.5 text-muted-slate pointer-events-none">search</span>
+<input class="w-full pl-8 pr-3 py-1 rounded-lg bg-ceramic-white/90 border border-hairline-border text-body-sm font-body-sm text-graphite-ink placeholder:text-muted-slate focus:outline-none focus:border-cobalt-accent focus:ring-2 focus:ring-cobalt-accent/20 transition-all shadow-sm" placeholder="搜索 URL、主机、状态码…" type="text"/>
+</div>
+<div class="w-px h-4 bg-hairline-border mx-1"></div>
+<!-- Filter -->
+<button class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-body-sm font-body-sm text-slate-ink hover:bg-ceramic-white/80 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="material-symbols-outlined">filter_alt</span>
+<span>过滤</span>
+</button>
+<!-- Rewrite Rules 2 -->
+<button class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-body-sm font-body-sm text-slate-ink hover:bg-ceramic-white/80 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="material-symbols-outlined">tune</span>
+<span>改包规则</span>
+<span class="px-1.5 py-0.5 rounded-full bg-cobalt-accent/10 text-cobalt-accent font-telemetry-num text-telemetry-num font-medium leading-none">2</span>
+</button>
+<!-- API Debug -->
+<button class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-body-sm font-body-sm text-slate-ink hover:bg-ceramic-white/80 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="material-symbols-outlined">send</span>
+<span>API 调试</span>
+</button>
+<!-- Mobile Capture (with active green dot) -->
+<button class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-body-sm font-body-sm text-slate-ink hover:bg-ceramic-white/80 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="relative flex items-center">
+<span class="material-symbols-outlined">smartphone</span>
+<span class="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-jewel"></span>
+</span>
+<span>手机抓包</span>
+</button>
+<!-- Config & Guide -->
+<button class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-body-sm font-body-sm text-slate-ink hover:bg-ceramic-white/80 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="material-symbols-outlined">explore</span>
+<span>配置与指南</span>
+</button>
+</div>
+</header>
+<!-- Main 3-Column Workstation Body -->
+<div class="flex-1 flex min-h-0 overflow-hidden">
+<!-- 2. Left Translucent Sidebar (216px) -->
+<aside class="frosted-glass border-r border-hairline-border flex flex-col justify-between w-[216px] h-full p-3.5 shrink-0 select-none">
+<div class="flex flex-col gap-5 overflow-y-auto">
+<!-- Brand Header -->
+<div class="flex items-center gap-2.5 px-2 pt-1">
+<div class="w-7 h-7 rounded-lg bg-cobalt-accent/10 border border-cobalt-accent/20 flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-cobalt-accent">hub</span>
+</div>
+<div class="flex flex-col">
+<span class="text-headline-sm font-headline-sm font-semibold text-graphite-ink leading-tight">Flowkit</span>
+<span class="text-body-sm font-body-sm text-slate-ink leading-tight">本地代理工作台</span>
+</div>
+</div>
+<!-- Section: 概览 -->
+<div class="flex flex-col gap-1">
+<div class="px-2 pb-1 text-body-sm font-body-sm font-medium text-muted-slate">概览</div>
+<button class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-ceramic-white text-cobalt-accent font-semibold border border-hairline-border shadow-sm specular-rim transition-all duration-150 active:scale-95" type="button">
+<span class="flex items-center gap-2 text-body-md font-body-md">
+<span class="material-symbols-outlined">inbox</span>
+<span>全部流量</span>
+</span>
+<span class="font-telemetry-num text-telemetry-num tabular-nums">128</span>
+</button>
+<button class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-ink hover:bg-ceramic-white/70 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="flex items-center gap-2 text-body-md font-body-md">
+<span class="material-symbols-outlined">star</span>
+<span>收藏</span>
+</span>
+<span class="font-telemetry-num text-telemetry-num tabular-nums text-muted-slate">3</span>
+</button>
+<button class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-ink hover:bg-ceramic-white/70 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="flex items-center gap-2 text-body-md font-body-md">
+<span class="material-symbols-outlined">auto_fix_high</span>
+<span>已改写 / Mock</span>
+</span>
+<span class="font-telemetry-num text-telemetry-num tabular-nums text-muted-slate">5</span>
+</button>
+<button class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-ink hover:bg-ceramic-white/70 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="flex items-center gap-2 text-body-md font-body-md">
+<span class="material-symbols-outlined text-coral-jewel">report</span>
+<span>错误请求</span>
+</span>
+<span class="font-telemetry-num text-telemetry-num tabular-nums text-coral-jewel font-medium">2</span>
+</button>
+</div>
+<!-- Section: 域名 -->
+<div class="flex flex-col gap-1">
+<div class="px-2 pb-1 text-body-sm font-body-sm font-medium text-muted-slate flex items-center justify-between">
+<span>域名</span>
+<span class="material-symbols-outlined text-muted-slate">expand_more</span>
+</div>
+<button class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-ink hover:bg-ceramic-white/70 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="flex items-center gap-2 text-body-sm font-body-sm truncate">
+<span class="material-symbols-outlined text-cobalt-accent">public</span>
+<span class="truncate">api.shop.dev</span>
+</span>
+<span class="font-telemetry-num text-telemetry-num tabular-nums text-muted-slate">46</span>
+</button>
+<button class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-ink hover:bg-ceramic-white/70 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="flex items-center gap-2 text-body-sm font-body-sm truncate">
+<span class="material-symbols-outlined">public</span>
+<span class="truncate">auth.shop.dev</span>
+</span>
+<span class="font-telemetry-num text-telemetry-num tabular-nums text-muted-slate">12</span>
+</button>
+<button class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-ink hover:bg-ceramic-white/70 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="flex items-center gap-2 text-body-sm font-body-sm truncate">
+<span class="material-symbols-outlined">public</span>
+<span class="truncate">cdn.shop.dev</span>
+</span>
+<span class="font-telemetry-num text-telemetry-num tabular-nums text-muted-slate">34</span>
+</button>
+<button class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-ink hover:bg-ceramic-white/70 hover:text-graphite-ink transition-all duration-150 active:scale-95" type="button">
+<span class="flex items-center gap-2 text-body-sm font-body-sm truncate">
+<span class="material-symbols-outlined">public</span>
+<span class="truncate">www.shop.dev</span>
+</span>
+<span class="font-telemetry-num text-telemetry-num tabular-nums text-muted-slate">36</span>
+</button>
+</div>
+</div>
+<!-- Sidebar Footer -->
+<div class="pt-3 border-t border-hairline-border flex flex-col gap-1">
+<button class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-ink hover:bg-ceramic-white/70 hover:text-graphite-ink text-body-sm font-body-sm transition-all duration-150 active:scale-95" type="button">
+<span class="material-symbols-outlined">verified_user</span>
+<span>证书管理</span>
+</button>
+<button class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-ink hover:bg-ceramic-white/70 hover:text-graphite-ink text-body-sm font-body-sm transition-all duration-150 active:scale-95" type="button">
+<span class="material-symbols-outlined">settings</span>
+<span>系统设置</span>
+</button>
+</div>
+</aside>
+<!-- 3. Middle Breathable Traffic List (Pure Ceramic White) -->
+<main class="flex-1 flex flex-col min-w-0 bg-ceramic-white border-r border-hairline-border">
+<!-- Slim Frosted Inline Diagnostic Notice Bar -->
+<div class="px-4 py-2 bg-amber-jewel/[0.08] border-b border-amber-jewel/20 flex items-center justify-between gap-3 shrink-0" id="cert-notice-bar">
+<div class="flex items-center gap-2 text-body-sm font-body-sm text-graphite-ink min-w-0">
+<span class="material-symbols-outlined text-amber-jewel shrink-0">gpp_maybe</span>
+<span class="truncate">HTTPS 根证书尚未信任，加密请求暂无法查看正文</span>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button class="px-2.5 py-1 rounded-md bg-ceramic-white hover:bg-amber-jewel/10 text-amber-jewel text-body-sm font-body-sm font-medium border border-amber-jewel/30 shadow-sm transition-all duration-150 active:scale-95" type="button">
+            一键信任证书
+          </button>
+<button class="p-1 rounded-md text-slate-ink hover:text-graphite-ink hover:bg-black/5 transition-all" id="dismiss-cert-btn" title="忽略提示" type="button">
+<span class="material-symbols-outlined">close</span>
+</button>
+</div>
+</div>
+<!-- Horizontal Filter Chip Strip -->
+<div class="px-4 py-2.5 border-b border-hairline-border flex items-center gap-1.5 overflow-x-auto shrink-0 bg-surface-subtle">
+<button class="filter-chip flex items-center gap-1.5 px-3 py-1 rounded-full bg-cobalt-accent/10 text-cobalt-accent border border-cobalt-accent/25 text-body-sm font-body-sm font-medium transition-all active:scale-95" data-filter="all" type="button">
+<span class="material-symbols-outlined">apps</span>
+<span>全部</span>
+</button>
+<button class="filter-chip flex items-center gap-1.5 px-3 py-1 rounded-full text-slate-ink hover:text-graphite-ink hover:bg-surface-hover border border-transparent text-body-sm font-body-sm transition-all active:scale-95" data-filter="json" type="button">
+<span class="material-symbols-outlined">data_object</span>
+<span>接口 / JSON</span>
+</button>
+<button class="filter-chip flex items-center gap-1.5 px-3 py-1 rounded-full text-slate-ink hover:text-graphite-ink hover:bg-surface-hover border border-transparent text-body-sm font-body-sm transition-all active:scale-95" data-filter="html" type="button">
+<span class="material-symbols-outlined">language</span>
+<span>网页</span>
+</button>
+<button class="filter-chip flex items-center gap-1.5 px-3 py-1 rounded-full text-slate-ink hover:text-graphite-ink hover:bg-surface-hover border border-transparent text-body-sm font-body-sm transition-all active:scale-95" data-filter="image" type="button">
+<span class="material-symbols-outlined">image</span>
+<span>图片</span>
+</button>
+<button class="filter-chip flex items-center gap-1.5 px-3 py-1 rounded-full text-slate-ink hover:text-graphite-ink hover:bg-surface-hover border border-transparent text-body-sm font-body-sm transition-all active:scale-95" data-filter="script" type="button">
+<span class="material-symbols-outlined">javascript</span>
+<span>脚本</span>
+</button>
+<button class="filter-chip flex items-center gap-1.5 px-3 py-1 rounded-full text-slate-ink hover:text-graphite-ink hover:bg-surface-hover border border-transparent text-body-sm font-body-sm transition-all active:scale-95" data-filter="ws" type="button">
+<span class="material-symbols-outlined">sync_alt</span>
+<span>WebSocket</span>
+</button>
+</div>
+<!-- Breathable High-Craft Data Table -->
+<div class="flex-1 overflow-y-auto divide-y divide-hairline-border" id="traffic-list">
+<!-- Row 1 (Selected) -->
+<div class="traffic-row h-[42px] px-4 flex items-center justify-between gap-3 cursor-pointer bg-surface-selected border-l-2 border-l-cobalt-accent transition-colors" data-id="1" data-type="json">
+<div class="flex items-center gap-2.5 min-w-0 flex-1">
+<span class="px-1.5 py-0.5 rounded bg-cobalt-accent/10 text-cobalt-accent font-telemetry-num text-telemetry-num font-semibold w-11 text-center shrink-0">GET</span>
+<span class="px-2 py-0.5 rounded-full bg-emerald-jewel/10 text-emerald-jewel font-telemetry-num text-telemetry-num font-medium shrink-0">200</span>
+<span class="text-slate-ink text-body-sm font-body-sm shrink-0">api.shop.dev</span>
+<span class="font-telemetry-num text-telemetry-num text-graphite-ink font-medium truncate">/v2/cart/summary?currency=CNY&amp;region=cn-east</span>
+<span class="px-1.5 py-0.5 rounded bg-teal-jewel/10 text-teal-jewel text-body-sm font-body-sm font-medium leading-none shrink-0">改写</span>
+</div>
+<div class="flex items-center gap-4 shrink-0 font-telemetry-num text-telemetry-num tabular-nums text-slate-ink">
+<span>182 ms</span>
+<span class="w-14 text-right">1.4 KB</span>
+</div>
+</div>
+<!-- Row 2 -->
+<div class="traffic-row h-[42px] px-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-surface-hover border-l-2 border-l-transparent transition-colors" data-id="2" data-type="json">
+<div class="flex items-center gap-2.5 min-w-0 flex-1">
+<span class="px-1.5 py-0.5 rounded bg-indigo-jewel/10 text-indigo-jewel font-telemetry-num text-telemetry-num font-semibold w-11 text-center shrink-0">POST</span>
+<span class="px-2 py-0.5 rounded-full bg-emerald-jewel/10 text-emerald-jewel font-telemetry-num text-telemetry-num font-medium shrink-0">201</span>
+<span class="text-slate-ink text-body-sm font-body-sm shrink-0">api.shop.dev</span>
+<span class="font-telemetry-num text-telemetry-num text-graphite-ink truncate">/v2/orders/checkout</span>
+<span class="px-1.5 py-0.5 rounded bg-indigo-jewel/10 text-indigo-jewel text-body-sm font-body-sm font-medium leading-none shrink-0">本地 Mock</span>
+</div>
+<div class="flex items-center gap-4 shrink-0 font-telemetry-num text-telemetry-num tabular-nums text-slate-ink">
+<span>42 ms</span>
+<span class="w-14 text-right">856 B</span>
+</div>
+</div>
+<!-- Row 3 -->
+<div class="traffic-row h-[42px] px-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-surface-hover border-l-2 border-l-transparent transition-colors" data-id="3" data-type="json">
+<div class="flex items-center gap-2.5 min-w-0 flex-1">
+<span class="px-1.5 py-0.5 rounded bg-amber-jewel/10 text-amber-jewel font-telemetry-num text-telemetry-num font-semibold w-11 text-center shrink-0">PUT</span>
+<span class="px-2 py-0.5 rounded-full bg-coral-jewel/10 text-coral-jewel font-telemetry-num text-telemetry-num font-medium shrink-0">401</span>
+<span class="text-slate-ink text-body-sm font-body-sm shrink-0">auth.shop.dev</span>
+<span class="font-telemetry-num text-telemetry-num text-graphite-ink truncate">/oauth/token/refresh</span>
+</div>
+<div class="flex items-center gap-4 shrink-0 font-telemetry-num text-telemetry-num tabular-nums text-slate-ink">
+<span>95 ms</span>
+<span class="w-14 text-right">412 B</span>
+</div>
+</div>
+<!-- Row 4 -->
+<div class="traffic-row h-[42px] px-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-surface-hover border-l-2 border-l-transparent transition-colors" data-id="4" data-type="image">
+<div class="flex items-center gap-2.5 min-w-0 flex-1">
+<span class="px-1.5 py-0.5 rounded bg-cobalt-accent/10 text-cobalt-accent font-telemetry-num text-telemetry-num font-semibold w-11 text-center shrink-0">GET</span>
+<span class="px-2 py-0.5 rounded-full bg-emerald-jewel/10 text-emerald-jewel font-telemetry-num text-telemetry-num font-medium shrink-0">200</span>
+<span class="text-slate-ink text-body-sm font-body-sm shrink-0">cdn.shop.dev</span>
+<span class="font-telemetry-num text-telemetry-num text-graphite-ink truncate">/assets/hero-banner-2x.webp</span>
+</div>
+<div class="flex items-center gap-4 shrink-0 font-telemetry-num text-telemetry-num tabular-nums text-slate-ink">
+<span>214 ms</span>
+<span class="w-14 text-right">148 KB</span>
+</div>
+</div>
+<!-- Row 5 -->
+<div class="traffic-row h-[42px] px-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-surface-hover border-l-2 border-l-transparent transition-colors" data-id="5" data-type="json">
+<div class="flex items-center gap-2.5 min-w-0 flex-1">
+<span class="px-1.5 py-0.5 rounded bg-indigo-jewel/10 text-indigo-jewel font-telemetry-num text-telemetry-num font-semibold w-11 text-center shrink-0">POST</span>
+<span class="px-2 py-0.5 rounded-full bg-coral-jewel/10 text-coral-jewel font-telemetry-num text-telemetry-num font-medium shrink-0">500</span>
+<span class="text-slate-ink text-body-sm font-body-sm shrink-0">api.shop.dev</span>
+<span class="font-telemetry-num text-telemetry-num text-graphite-ink truncate">/v2/inventory/lock</span>
+<span class="px-1.5 py-0.5 rounded bg-amber-jewel/10 text-amber-jewel text-body-sm font-body-sm font-medium leading-none shrink-0">断点</span>
+</div>
+<div class="flex items-center gap-4 shrink-0 font-telemetry-num text-telemetry-num tabular-nums text-slate-ink">
+<span>510 ms</span>
+<span class="w-14 text-right">624 B</span>
+</div>
+</div>
+<!-- Row 6 -->
+<div class="traffic-row h-[42px] px-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-surface-hover border-l-2 border-l-transparent transition-colors" data-id="6" data-type="html">
+<div class="flex items-center gap-2.5 min-w-0 flex-1">
+<span class="px-1.5 py-0.5 rounded bg-cobalt-accent/10 text-cobalt-accent font-telemetry-num text-telemetry-num font-semibold w-11 text-center shrink-0">GET</span>
+<span class="px-2 py-0.5 rounded-full bg-emerald-jewel/10 text-emerald-jewel font-telemetry-num text-telemetry-num font-medium shrink-0">200</span>
+<span class="text-slate-ink text-body-sm font-body-sm shrink-0">www.shop.dev</span>
+<span class="font-telemetry-num text-telemetry-num text-graphite-ink truncate">/checkout/confirm</span>
+</div>
+<div class="flex items-center gap-4 shrink-0 font-telemetry-num text-telemetry-num tabular-nums text-slate-ink">
+<span>128 ms</span>
+<span class="w-14 text-right">12.6 KB</span>
+</div>
+</div>
+</div>
+</main>
+<!-- 4. Right Layered Inspector Panel (Porcelain Card-Elevated) -->
+<section class="w-[460px] xl:w-[500px] shrink-0 bg-porcelain-backdrop flex flex-col min-h-0 overflow-hidden p-3 gap-3">
+<!-- Top Overview Card -->
+<div class="p-4 rounded-xl bg-ceramic-white border border-hairline-border shadow-sm specular-rim flex flex-col gap-3 shrink-0">
+<!-- URL Row -->
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2 min-w-0">
+<span class="px-2 py-0.5 rounded bg-cobalt-accent/10 text-cobalt-accent font-telemetry-num text-telemetry-num font-semibold shrink-0" id="insp-method">GET</span>
+<span class="font-telemetry-num text-telemetry-num text-graphite-ink font-medium truncate" id="insp-url">https://api.shop.dev/v2/cart/summary?currency=CNY&amp;region=cn-east</span>
+</div>
+<button class="p-1.5 rounded-lg text-slate-ink hover:text-graphite-ink hover:bg-surface-hover transition-all active:scale-95 shrink-0" title="复制完整 URL" type="button">
+<span class="material-symbols-outlined">content_copy</span>
+</button>
+</div>
+<!-- Metrics & Timing Bar -->
+<div class="flex items-center justify-between gap-4">
+<div class="flex items-center gap-3 font-telemetry-num text-telemetry-num tabular-nums">
+<span class="px-2 py-0.5 rounded-full bg-emerald-jewel/10 text-emerald-jewel font-medium" id="insp-status">200 OK</span>
+<span class="flex items-center gap-1 text-slate-ink">
+<span class="material-symbols-outlined">schedule</span>
+<span id="insp-time">182 ms</span>
+</span>
+<span class="flex items-center gap-1 text-slate-ink">
+<span class="material-symbols-outlined">download</span>
+<span id="insp-size">1.4 KB</span>
+</span>
+</div>
+<!-- Multi-segment horizontal timing bar (连接 / 等待 / 下载) -->
+<div class="flex items-center gap-1.5 flex-1 max-w-[160px]" title="连接 24ms · 等待 128ms · 下载 30ms">
+<div class="h-1.5 flex-1 rounded-full bg-porcelain-backdrop overflow-hidden flex gap-0.5">
+<div class="h-full bg-cobalt-accent rounded-l-full" style="width: 15%"></div>
+<div class="h-full bg-teal-jewel" style="width: 65%"></div>
+<div class="h-full bg-emerald-jewel rounded-r-full" style="width: 20%"></div>
+</div>
+</div>
+</div>
+<!-- Action Button Row -->
+<div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+<button class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-subtle hover:bg-surface-hover text-graphite-ink text-body-sm font-body-sm border border-hairline-border shadow-xs transition-all active:scale-95" type="button">
+<span class="material-symbols-outlined">refresh</span>
+<span>重放</span>
+</button>
+<button class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-subtle hover:bg-surface-hover text-graphite-ink text-body-sm font-body-sm border border-hairline-border shadow-xs transition-all active:scale-95" type="button">
+<span class="material-symbols-outlined">send</span>
+<span>编辑发送</span>
+</button>
+<button class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cobalt-accent/10 hover:bg-cobalt-accent/15 text-cobalt-accent text-body-sm font-body-sm font-medium border border-cobalt-accent/25 transition-all active:scale-95" type="button">
+<span class="material-symbols-outlined">layers</span>
+<span>一键 Mock</span>
+</button>
+<button class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-subtle hover:bg-surface-hover text-graphite-ink text-body-sm font-body-sm border border-hairline-border shadow-xs transition-all active:scale-95" type="button">
+<span class="material-symbols-outlined">pause_circle</span>
+<span>加断点</span>
+</button>
+<button class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-subtle hover:bg-surface-hover text-graphite-ink text-body-sm font-body-sm border border-hairline-border shadow-xs transition-all active:scale-95" type="button">
+<span class="material-symbols-outlined">terminal</span>
+<span>复制 cURL</span>
+</button>
+</div>
+</div>
+<!-- Vertically Split Request (Compact) & Response (Card-Elevated) -->
+<div class="flex-1 flex flex-col min-h-0 gap-3 overflow-hidden">
+<!-- Request Section: URL 参数 2 -->
+<div class="rounded-xl bg-ceramic-white border border-hairline-border shadow-sm specular-rim shrink-0 overflow-hidden">
+<div class="px-4 py-2.5 flex items-center justify-between border-b border-hairline-border bg-surface-subtle/60">
+<div class="flex items-center gap-2 text-body-sm font-body-sm font-medium text-graphite-ink">
+<span>URL 参数</span>
+<span class="px-1.5 py-0.5 rounded-full bg-porcelain-backdrop text-slate-ink font-telemetry-num text-telemetry-num leading-none border border-hairline-border">2</span>
+</div>
+<span class="material-symbols-outlined text-slate-ink">expand_less</span>
+</div>
+<div class="p-3 flex flex-col gap-1.5 font-telemetry-num text-telemetry-num">
+<div class="grid grid-cols-3 gap-2 py-1.5 px-2.5 rounded-lg bg-surface-subtle border border-hairline-border">
+<span class="text-cobalt-accent font-medium">currency</span>
+<span class="col-span-2 text-graphite-ink">CNY</span>
+</div>
+<div class="grid grid-cols-3 gap-2 py-1.5 px-2.5 rounded-lg bg-surface-subtle border border-hairline-border">
+<span class="text-cobalt-accent font-medium">region</span>
+<span class="col-span-2 text-graphite-ink">cn-east</span>
+</div>
+</div>
+</div>
+<!-- Response Section: 响应正文 · JSON -->
+<div class="flex-1 flex flex-col min-h-0 rounded-xl bg-ceramic-white border border-hairline-border shadow-sm specular-rim overflow-hidden">
+<div class="px-4 py-2.5 border-b border-hairline-border bg-surface-subtle/60 flex items-center justify-between shrink-0">
+<div class="flex items-center gap-2 text-body-sm font-body-sm font-medium text-graphite-ink">
+<span class="material-symbols-outlined text-emerald-jewel">data_object</span>
+<span>响应正文 · JSON</span>
+</div>
+<button class="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-jewel/10 text-teal-jewel border border-teal-jewel/25 text-body-sm font-body-sm font-medium hover:bg-teal-jewel/15 transition-all active:scale-95" id="diff-toggle-btn" type="button">
+<span class="material-symbols-outlined">compare_arrows</span>
+<span>对比改写前后</span>
+</button>
+</div>
+<div class="flex-1 overflow-y-auto p-4 font-telemetry-num text-telemetry-num leading-relaxed bg-ceramic-white">
+<pre class="text-graphite-ink whitespace-pre-wrap" id="json-preview">{
+  <span class="text-cobalt-accent">"code"</span>: <span class="text-amber-jewel">0</span>,
+  <span class="text-cobalt-accent">"message"</span>: <span class="text-emerald-jewel">"ok"</span>,
+  <span class="text-cobalt-accent">"data"</span>: {
+    <span class="text-cobalt-accent">"cartId"</span>: <span class="text-emerald-jewel">"crt_9841204"</span>,
+    <span class="text-cobalt-accent">"currency"</span>: <span class="text-emerald-jewel">"CNY"</span>,
+    <span class="text-cobalt-accent">"subtotal"</span>: <span class="text-amber-jewel">1299.00</span>,
+    <span class="text-cobalt-accent">"discount"</span>: <span class="text-amber-jewel">150.00</span>,
+    <span class="text-cobalt-accent">"shippingFee"</span>: <span class="text-amber-jewel">0</span>,
+    <span class="text-cobalt-accent">"items"</span>: [
+      {
+        <span class="text-cobalt-accent">"sku"</span>: <span class="text-emerald-jewel">"FK-PRO-KEYCAP"</span>,
+        <span class="text-cobalt-accent">"title"</span>: <span class="text-emerald-jewel">"极简机械键帽套装"</span>,
+        <span class="text-cobalt-accent">"qty"</span>: <span class="text-amber-jewel">1</span>,
+        <span class="text-cobalt-accent">"price"</span>: <span class="text-amber-jewel">1299.00</span>
+      }
+    ],
+    <span class="text-cobalt-accent">"rewrittenBy"</span>: <span class="text-emerald-jewel">"Flowkit-Rule#1"</span>
+  }
+}</pre>
+</div>
+</div>
+</div>
+</section>
+</div>
+<!-- 5. Slim Bottom Status Bar -->
+<footer class="h-7 px-4 frosted-glass border-t border-hairline-border flex items-center justify-between text-body-sm font-body-sm text-slate-ink shrink-0 select-none">
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-2 font-telemetry-num text-telemetry-num text-graphite-ink font-medium">
+<span class="relative flex h-2 w-2">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-jewel opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-jewel"></span>
+</span>
+<span>127.0.0.1:8899</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-cobalt-accent">lan</span>
+<span>系统代理已接管</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-amber-jewel">gpp_maybe</span>
+<span>HTTPS 根证书未信任</span>
+</div>
+</div>
+<div class="font-telemetry-num text-telemetry-num tabular-nums text-slate-ink">
+      显示 128 / 共 128 条
+    </div>
+</footer>
+<script>
+    (function () {
+      // Dismiss HTTPS certificate notice bar
+      const dismissBtn = document.getElementById('dismiss-cert-btn');
+      const noticeBar = document.getElementById('cert-notice-bar');
+      if (dismissBtn && noticeBar) {
+        dismissBtn.addEventListener('click', () => {
+          noticeBar.style.display = 'none';
+        });
+      }
+
+      // Toggle Capture Pill
+      const captureBtn = document.getElementById('capture-toggle-btn');
+      const captureLabel = document.getElementById('capture-label');
+      const captureDot = document.getElementById('capture-dot');
+      let capturing = true;
+      if (captureBtn && captureLabel && captureDot) {
+        captureBtn.addEventListener('click', () => {
+          capturing = !capturing;
+          if (capturing) {
+            captureLabel.textContent = '抓包中 · 停止';
+            captureDot.innerHTML = '<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-jewel opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-jewel"></span>';
+          } else {
+            captureLabel.textContent = '已暂停 · 开始';
+            captureDot.innerHTML = '<span class="relative inline-flex rounded-full h-2 w-2 bg-muted-slate"></span>';
+          }
+        });
+      }
+
+      // Row Selection
+      const rows = document.querySelectorAll('.traffic-row');
+      rows.forEach((row) => {
+        row.addEventListener('click', () => {
+          rows.forEach((r) => {
+            r.classList.remove('bg-surface-selected', 'border-l-cobalt-accent');
+            r.classList.add('border-l-transparent');
+          });
+          row.classList.add('bg-surface-selected', 'border-l-cobalt-accent');
+          row.classList.remove('border-l-transparent');
+        });
+      });
+
+      // Filter Chips
+      const chips = document.querySelectorAll('.filter-chip');
+      chips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+          chips.forEach((c) => {
+            c.classList.remove('bg-cobalt-accent/10', 'text-cobalt-accent', 'border-cobalt-accent/25', 'font-medium');
+            c.classList.add('text-slate-ink', 'border-transparent');
+          });
+          chip.classList.add('bg-cobalt-accent/10', 'text-cobalt-accent', 'border-cobalt-accent/25', 'font-medium');
+          chip.classList.remove('text-slate-ink', 'border-transparent');
+
+          const filter = chip.getAttribute('data-filter');
+          rows.forEach((r) => {
+            if (filter === 'all' || r.getAttribute('data-type') === filter) {
+              r.style.display = 'flex';
+            } else {
+              r.style.display = 'none';
+            }
+          });
+        });
+      });
+    })();
+  </script>
+</body></html>

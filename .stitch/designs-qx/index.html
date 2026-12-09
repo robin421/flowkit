@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flowkit · Quantumult X × Apple Native 风格 HTML 预览</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%;
+      background: #ececf0;
+      color: #1c1c1e;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    body.dark-vp { background: #000000; color: #ffffff; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 10px 16px;
+      background: rgba(255,255,255,0.84);
+      backdrop-filter: blur(20px) saturate(180%);
+      border-bottom: 1px solid rgba(60,60,67,0.12);
+      flex-shrink: 0; flex-wrap: wrap;
+    }
+    body.dark-vp .topbar {
+      background: rgba(28,28,30,0.86);
+      border-bottom-color: rgba(255,255,255,0.10);
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+    .badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 999px;
+      background: rgba(0,122,255,0.12); color: #007aff; font-weight: 600;
+    }
+    .tabs {
+      display: flex; align-items: center; gap: 3px;
+      background: rgba(118,118,128,0.12);
+      border-radius: 9px; padding: 3px; overflow-x: auto; max-width: 100%;
+    }
+    .tab {
+      border: 0; background: transparent; color: inherit; opacity: 0.72;
+      font-size: 12px; font-weight: 500; padding: 5px 11px; border-radius: 7px;
+      cursor: pointer; white-space: nowrap; transition: all 0.14s;
+    }
+    .tab:hover { opacity: 1; }
+    .tab.active {
+      background: #ffffff; color: #1c1c1e; opacity: 1; font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.10);
+    }
+    body.dark-vp .tab.active { background: #3a3a3c; color: #ffffff; }
+    .open-btn {
+      color: #007aff; text-decoration: none; font-size: 12px; font-weight: 600;
+      padding: 5px 10px; border-radius: 7px; background: rgba(0,122,255,0.10);
+      white-space: nowrap;
+    }
+    .viewport {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      min-height: 0; padding: 0;
+    }
+    iframe { width: 100%; height: 100%; border: 0; transition: all 0.2s ease; }
+    .viewport.mobile-mode { padding: 22px; }
+    .viewport.mobile-mode iframe {
+      width: 398px; height: 100%; max-height: 852px;
+      border-radius: 44px;
+      box-shadow: 0 28px 72px rgba(0,0,0,0.28), 0 0 0 9px #1c1c1e;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>Flowkit · Stitch 新方案</span>
+      <span class="badge">Quantumult X × Apple Native</span>
+    </div>
+    <nav class="tabs" id="tabs"></nav>
+    <a class="open-btn" id="openDirect" target="_blank" href="qx-mac-workstation-light.html">新窗口全屏打开</a>
+  </header>
+  <main class="viewport" id="viewport">
+    <iframe id="frame" src="qx-mac-workstation-light.html"></iframe>
+  </main>
+  <script>
+    const screens = [{"slug": "qx-mac-workstation-light", "title": "macOS 工作台（浅色原生）", "screenId": "3ed921db7e75476ea3a2ac8a90a0d6ab", "deviceType": "DESKTOP", "file": "qx-mac-workstation-light.html"}, {"slug": "qx-mac-workstation-dark", "title": "macOS 工作台（纯黑暗色）", "screenId": "580f2af95971416ab4debcc88b5b18e6", "deviceType": "DESKTOP", "file": "qx-mac-workstation-dark.html"}, {"slug": "qx-mobile-light", "title": "手机控制中心（浅色 · 圈X风）", "screenId": "3604915f3cb84707a43d3cc014be5520", "deviceType": "MOBILE", "file": "qx-mobile-light.html"}, {"slug": "qx-mobile-dark", "title": "手机控制中心（纯黑暗色）", "screenId": "b60ad436e7654534a2b224c1cdcbfa21", "deviceType": "MOBILE", "file": "qx-mobile-dark.html"}, {"slug": "qx-mac-welcome-step1", "title": "新手引导 Step 1 · 功能介绍", "screenId": "8e9de7194bff49b594ff5b69e77468c1", "deviceType": "DESKTOP", "file": "qx-mac-welcome-step1.html"}, {"slug": "qx-mac-phone-step4", "title": "新手引导 Step 4 · 手机怎么连", "screenId": "c99dcbcc3f7e405a81ef868e2e1d3bd9", "deviceType": "DESKTOP", "file": "qx-mac-phone-step4.html"}];
+    const tabsEl = document.getElementById('tabs');
+    const frame = document.getElementById('frame');
+    const vp = document.getElementById('viewport');
+    const openDirect = document.getElementById('openDirect');
+
+    function select(idx) {
+      const s = screens[idx];
+      frame.src = s.file;
+      openDirect.href = s.file;
+      vp.classList.toggle('mobile-mode', s.deviceType === 'MOBILE');
+      document.body.classList.toggle('dark-vp', s.slug.includes('dark'));
+      document.querySelectorAll('.tab').forEach((el, i) => el.classList.toggle('active', i === idx));
+    }
+    tabsEl.innerHTML = screens.map((s, i) => `<button class="tab ${i===0?'active':''}" onclick="select(${i})">${s.title}</button>`).join('');
+  </script>
+</body>
+</html>

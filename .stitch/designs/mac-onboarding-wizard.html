@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Flowkit 新手引导与配置</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-background": "#dae3f5",
+            "amber-caution": "#D97706",
+            "indigo-map": "#6366F1",
+            "on-tertiary-fixed": "#171c26",
+            "inverse-surface": "#dae3f5",
+            "on-primary": "#2e3036",
+            "coral-alert": "#E11D48",
+            "precision-cobalt": "#4F8FF7",
+            "on-primary-fixed-variant": "#45474c",
+            "cool-ink": "#8E97A8",
+            "primary-container": "#0f1116",
+            "frosted-slate": "rgba(22, 26, 34, 0.78)",
+            "tertiary-fixed-dim": "#c2c6d5",
+            "specular-rim": "rgba(255, 255, 255, 0.09)",
+            "tertiary-container": "#0c111b",
+            "secondary-container": "#454952",
+            "surface-tint": "#c6c6cd",
+            "surface-container-low": "#131c29",
+            "primary-fixed-dim": "#c6c6cd",
+            "inverse-primary": "#5d5e64",
+            "on-surface-variant": "#c6c6cb",
+            "surface-bright": "#313a48",
+            "on-error-container": "#ffdad6",
+            "on-surface": "#dae3f5",
+            "on-secondary-fixed-variant": "#434750",
+            "on-secondary": "#2c3039",
+            "obsidian-canvas": "#0F1116",
+            "secondary-fixed": "#dfe2ee",
+            "on-primary-fixed": "#1a1b21",
+            "surface-variant": "#2c3543",
+            "error": "#ffb4ab",
+            "on-tertiary-container": "#787d8a",
+            "on-primary-container": "#7b7c83",
+            "secondary": "#c3c6d1",
+            "surface-container-high": "#222a38",
+            "on-tertiary-fixed-variant": "#424753",
+            "teal-rewrite": "#0D9488",
+            "satin-graphite": "#161A22",
+            "primary": "#c6c6cd",
+            "on-tertiary": "#2b303c",
+            "surface": "#0a1421",
+            "muted-ink": "#5C6475",
+            "secondary-fixed-dim": "#c3c6d1",
+            "on-error": "#690005",
+            "structural-border": "rgba(255, 255, 255, 0.07)",
+            "tertiary-fixed": "#dee2f1",
+            "background": "#0a1421",
+            "inverse-on-surface": "#28313f",
+            "surface-dim": "#0a1421",
+            "tertiary": "#c2c6d5",
+            "on-secondary-fixed": "#181c24",
+            "frost-ink": "#F1F3F8",
+            "emerald-success": "#10B981",
+            "surface-container": "#17202d",
+            "on-secondary-container": "#b5b8c3",
+            "primary-fixed": "#e2e2e9",
+            "surface-container-highest": "#2c3543",
+            "outline-variant": "#46464b",
+            "outline": "#909095",
+            "elevated-card": "#1D222D",
+            "error-container": "#93000a",
+            "surface-container-lowest": "#060e1b"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "1.25rem",
+            "gutter": "1rem",
+            "space-md": "1rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "headline-sm": ["Geist", "Plus Jakarta Sans", "sans-serif"],
+            "headline-md": ["Geist", "Plus Jakarta Sans", "sans-serif"],
+            "headline-lg": ["Geist", "Plus Jakarta Sans", "sans-serif"],
+            "telemetry-num": ["JetBrains Mono", "monospace"],
+            "body-md": ["Plus Jakarta Sans", "sans-serif"],
+            "body-lg": ["Plus Jakarta Sans", "sans-serif"],
+            "body-sm": ["Plus Jakarta Sans", "sans-serif"]
+          },
+          "fontSize": {
+            "headline-sm": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "telemetry-num": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "body-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "body-lg": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      vertical-align: middle;
+      user-select: none;
+    }
+    .frosted-modal {
+      background: rgba(22, 26, 34, 0.82);
+      backdrop-filter: blur(40px) saturate(160%);
+      -webkit-backdrop-filter: blur(40px) saturate(160%);
+      box-shadow:
+        0 32px 80px -12px rgba(0, 0, 0, 0.72),
+        0 12px 32px -8px rgba(0, 0, 0, 0.48),
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+    }
+    .satin-card {
+      background: linear-gradient(180deg, #161A22 0%, #141820 100%);
+      box-shadow:
+        0 6px 20px -4px rgba(0, 0, 0, 0.35),
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+    }
+    .instrument-card {
+      background: #1D222D;
+      box-shadow:
+        0 10px 28px -6px rgba(0, 0, 0, 0.42),
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+    }
+    .squircle-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
+    }
+    .specular-btn {
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.18), 0 4px 14px -2px rgba(79, 143, 247, 0.35);
+    }
+    .specular-btn-secondary {
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+    }
+  </style>
+</head>
+<body class="bg-obsidian-canvas text-frost-ink font-body-md text-body-md antialiased selection:bg-precision-cobalt/30 selection:text-frost-ink min-h-screen overflow-x-hidden flex items-center justify-center p-4 md:p-8 relative">
+<!-- Blurred Dark Desktop Workstation Backdrop (Subtle Flowkit Traffic Table & Inspector Hints) -->
+<div aria-hidden="true" class="fixed inset-0 pointer-events-none select-none overflow-hidden">
+<div class="w-full h-full flex flex-col opacity-35 blur-[6px] scale-[1.02]">
+<!-- Subtle Mock Top Bar -->
+<div class="h-12 bg-satin-graphite border-b border-structural-border flex items-center justify-between px-6">
+<div class="flex items-center gap-3">
+<div class="w-3 h-3 rounded-full bg-coral-alert/60"></div>
+<div class="w-3 h-3 rounded-full bg-amber-caution/60"></div>
+<div class="w-3 h-3 rounded-full bg-emerald-success/60"></div>
+<div class="ml-4 h-6 w-48 rounded-lg bg-surface-container-high"></div>
+</div>
+<div class="flex items-center gap-3">
+<div class="h-7 w-24 rounded-full bg-precision-cobalt/40"></div>
+<div class="h-7 w-16 rounded-lg bg-surface-container-high"></div>
+</div>
+</div>
+<!-- Subtle Mock 3-Column Workstation -->
+<div class="flex-1 flex">
+<!-- Sidebar -->
+<div class="w-[210px] bg-satin-graphite border-r border-structural-border p-4 space-y-3">
+<div class="h-8 rounded-lg bg-precision-cobalt/20"></div>
+<div class="h-8 rounded-lg bg-surface-container-high/50"></div>
+<div class="h-8 rounded-lg bg-surface-container-high/30"></div>
+<div class="h-8 rounded-lg bg-surface-container-high/30"></div>
+</div>
+<!-- Traffic Table -->
+<div class="flex-1 bg-obsidian-canvas border-r border-structural-border p-4 space-y-2.5">
+<div class="h-9 rounded bg-surface-container-low/80 border border-structural-border"></div>
+<div class="h-9 rounded bg-precision-cobalt/15 border border-precision-cobalt/30"></div>
+<div class="h-9 rounded bg-surface-container-low/60 border border-structural-border"></div>
+<div class="h-9 rounded bg-surface-container-low/60 border border-structural-border"></div>
+<div class="h-9 rounded bg-surface-container-low/40 border border-structural-border"></div>
+<div class="h-9 rounded bg-surface-container-low/40 border border-structural-border"></div>
+<div class="h-9 rounded bg-surface-container-low/30 border border-structural-border"></div>
+</div>
+<!-- Inspector -->
+<div class="w-[380px] bg-satin-graphite p-5 space-y-4">
+<div class="h-6 w-40 rounded bg-surface-container-high"></div>
+<div class="h-44 rounded-xl bg-obsidian-canvas/80 border border-structural-border"></div>
+<div class="h-32 rounded-xl bg-obsidian-canvas/60 border border-structural-border"></div>
+</div>
+</div>
+</div>
+<!-- Dark Translucent Scrim -->
+<div class="absolute inset-0 bg-obsidian-canvas/65"></div>
+</div>
+<!-- Main Native macOS Onboarding & Setup Wizard Modal -->
+<main class="relative z-10 w-full max-w-[1040px] rounded-2xl frosted-modal border border-structural-border overflow-hidden flex flex-col">
+<!-- 1. Wizard Header & Segmented Progress Rail -->
+<header class="px-7 pt-6 pb-5 border-b border-structural-border">
+<!-- Top Row -->
+<div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+<div class="flex items-center gap-3.5">
+<!-- Minimalist Flowkit Twin-Arrow F Emblem -->
+<div class="w-9 h-9 rounded-xl bg-precision-cobalt/15 border border-precision-cobalt/30 flex items-center justify-center shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)]">
+<svg class="w-5 h-5 text-precision-cobalt" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewbox="0 0 24 24">
+<path d="M6 5h12l-3.5 3.5"></path>
+<path d="M6 5v14"></path>
+<path d="M6 12h9l-3 3"></path>
+</svg>
+</div>
+<div>
+<h1 class="font-headline-md text-headline-md text-frost-ink tracking-tight">Flowkit 新手引导与配置</h1>
+</div>
+</div>
+<div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container-high/70 border border-structural-border">
+<span class="w-1.5 h-1.5 rounded-full bg-precision-cobalt"></span>
+<span class="font-body-sm text-body-sm text-cool-ink">步骤 1 / 4 · 功能介绍与环境配置</span>
+</div>
+</div>
+<!-- 4-Step Interactive Segmented Progress Rail -->
+<nav aria-label="配置向导步骤" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-1.5 rounded-xl bg-obsidian-canvas/70 border border-structural-border">
+<button class="step-pill flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg bg-precision-cobalt/15 border border-precision-cobalt/35 text-precision-cobalt font-body-sm text-body-sm font-medium transition-all duration-150 text-left" data-step="1" type="button">
+<span class="material-symbols-outlined text-[18px]">auto_awesome</span>
+<span class="truncate">1. 核心功能介绍</span>
+</button>
+<button class="step-pill flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg bg-transparent border border-transparent text-cool-ink hover:text-frost-ink hover:bg-surface-container-high/60 font-body-sm text-body-sm transition-all duration-150 text-left" data-step="2" type="button">
+<span class="material-symbols-outlined text-[18px]">verified_user</span>
+<span class="truncate">2. 信任 HTTPS 证书</span>
+</button>
+<button class="step-pill flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg bg-transparent border border-transparent text-cool-ink hover:text-frost-ink hover:bg-surface-container-high/60 font-body-sm text-body-sm transition-all duration-150 text-left" data-step="3" type="button">
+<span class="material-symbols-outlined text-[18px]">hub</span>
+<span class="truncate">3. 启动并接管系统代理</span>
+</button>
+<button class="step-pill flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg bg-transparent border border-transparent text-cool-ink hover:text-frost-ink hover:bg-surface-container-high/60 font-body-sm text-body-sm transition-all duration-150 text-left" data-step="4" type="button">
+<span class="material-symbols-outlined text-[18px]">smartphone</span>
+<span class="truncate">4. 手机怎么连上去</span>
+</button>
+</nav>
+</header>
+<!-- 2. Main Visual Stage (Two-Column Split Showcase inside Modal) -->
+<section class="p-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+<!-- Left Column: 核心功能一览 (2x2 Grid of Tinted Squircle-Icon Feature Cards) -->
+<div class="lg:col-span-6 flex flex-col">
+<div class="flex items-center justify-between mb-3.5">
+<h2 class="font-headline-sm text-headline-sm text-frost-ink">核心功能一览</h2>
+<span class="font-body-sm text-body-sm text-muted-ink">macOS 原生高性能网络引擎</span>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 flex-1">
+<!-- Card 1: HTTPS 抓包与解密 -->
+<article class="satin-card rounded-xl border border-structural-border p-4 flex flex-col justify-between transition-transform duration-150 hover:-translate-y-0.5">
+<div>
+<div class="squircle-badge bg-precision-cobalt/15 border border-precision-cobalt/30 text-precision-cobalt flex items-center justify-center mb-3.5">
+<span class="material-symbols-outlined text-[20px]">shield_lock</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-frost-ink mb-1.5">HTTPS 抓包与解密</h3>
+<p class="font-body-sm text-body-sm text-cool-ink leading-relaxed">
+                实时查看本机与手机的所有网络请求，自动格式化 JSON 与耗时分段。
+              </p>
+</div>
+</article>
+<!-- Card 2: 改写与本地 Mock -->
+<article class="satin-card rounded-xl border border-structural-border p-4 flex flex-col justify-between transition-transform duration-150 hover:-translate-y-0.5">
+<div>
+<div class="squircle-badge bg-teal-rewrite/15 border border-teal-rewrite/30 text-teal-rewrite flex items-center justify-center mb-3.5">
+<span class="material-symbols-outlined text-[20px]">auto_fix_high</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-frost-ink mb-1.5">改写与本地 Mock</h3>
+<p class="font-body-sm text-body-sm text-cool-ink leading-relaxed">
+                Rewrite 替换接口字段或状态码；右键一键 Map Local 返回假数据联调。
+              </p>
+</div>
+</article>
+<!-- Card 3: 环境转发与断点 -->
+<article class="satin-card rounded-xl border border-structural-border p-4 flex flex-col justify-between transition-transform duration-150 hover:-translate-y-0.5">
+<div>
+<div class="squircle-badge bg-amber-caution/15 border border-amber-caution/30 text-amber-caution flex items-center justify-center mb-3.5">
+<span class="material-symbols-outlined text-[20px]">pause_circle</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-frost-ink mb-1.5">环境转发与断点</h3>
+<p class="font-body-sm text-body-sm text-cool-ink leading-relaxed">
+                Map Remote 将线上域名切到 localhost；断点暂停手动修改请求或响应。
+              </p>
+</div>
+</article>
+<!-- Card 4: API 调试与代码导出 -->
+<article class="satin-card rounded-xl border border-structural-border p-4 flex flex-col justify-between transition-transform duration-150 hover:-translate-y-0.5">
+<div>
+<div class="squircle-badge bg-indigo-map/15 border border-indigo-map/30 text-indigo-map flex items-center justify-center mb-3.5">
+<span class="material-symbols-outlined text-[20px]">terminal</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-frost-ink mb-1.5">API 调试与代码导出</h3>
+<p class="font-body-sm text-body-sm text-cool-ink leading-relaxed">
+                编辑重放任意请求，一键复制为 cURL、fetch、Python 或 Swift 代码。
+              </p>
+</div>
+</article>
+</div>
+</div>
+<!-- Right Column: 手机怎么连上去 预览卡 (Live Phone Pairing Card) -->
+<div class="lg:col-span-6 flex flex-col">
+<div class="flex items-center justify-between mb-3.5">
+<h2 class="font-headline-sm text-headline-sm text-frost-ink">手机怎么连上去</h2>
+<span class="font-body-sm text-body-sm text-muted-ink">预览配对卡片</span>
+</div>
+<div class="instrument-card rounded-xl border border-structural-border p-5 flex-1 flex flex-col justify-between gap-4">
+<!-- Card Header -->
+<div class="flex flex-wrap items-center justify-between gap-2">
+<div class="flex items-center gap-3">
+<div class="squircle-badge bg-precision-cobalt/15 border border-precision-cobalt/30 text-precision-cobalt flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">smartphone</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-frost-ink">手机抓包 · 3 步快速连上 Mac</h3>
+</div>
+</div>
+<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-success/15 border border-emerald-success/30 text-emerald-success font-body-sm text-body-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-success animate-pulse"></span>
+<span>局域网已就绪</span>
+</div>
+</div>
+<!-- Elevated QR Code Card + Monospace Connection Details -->
+<div class="rounded-xl bg-satin-graphite border border-structural-border p-4 flex flex-col sm:flex-row items-center gap-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+<!-- Crisp Scannable QR Code -->
+<div class="w-[104px] h-[104px] shrink-0 rounded-lg bg-frost-ink p-2 flex items-center justify-center shadow-sm">
+<svg aria-label="Flowkit 手机配对二维码" class="w-full h-full text-obsidian-canvas" fill="currentColor" viewbox="0 0 100 100">
+<rect fill="none" height="26" rx="3" stroke="currentColor" stroke-width="5" width="26" x="6" y="6"></rect>
+<rect height="12" rx="1" width="12" x="13" y="13"></rect>
+<rect fill="none" height="26" rx="3" stroke="currentColor" stroke-width="5" width="26" x="68" y="6"></rect>
+<rect height="12" rx="1" width="12" x="75" y="13"></rect>
+<rect fill="none" height="26" rx="3" stroke="currentColor" stroke-width="5" width="26" x="6" y="68"></rect>
+<rect height="12" rx="1" width="12" x="13" y="75"></rect>
+<rect height="6" width="6" x="40" y="8"></rect>
+<rect height="6" width="6" x="52" y="8"></rect>
+<rect height="6" width="12" x="40" y="20"></rect>
+<rect height="12" width="6" x="8" y="40"></rect>
+<rect height="6" width="12" x="20" y="40"></rect>
+<rect height="10" rx="1.5" width="10" x="38" y="38"></rect>
+<rect height="6" width="8" x="54" y="38"></rect>
+<rect height="6" width="12" x="68" y="40"></rect>
+<rect height="12" width="8" x="86" y="40"></rect>
+<rect height="6" width="14" x="14" y="54"></rect>
+<rect height="10" width="6" x="36" y="54"></rect>
+<rect height="8" width="12" x="48" y="52"></rect>
+<rect height="8" width="8" x="66" y="52"></rect>
+<rect height="6" width="14" x="80" y="58"></rect>
+<rect height="6" width="10" x="40" y="70"></rect>
+<rect height="10" width="10" x="56" y="68"></rect>
+<rect height="6" width="8" x="72" y="72"></rect>
+<rect height="12" width="8" x="86" y="70"></rect>
+<rect height="8" width="14" x="40" y="84"></rect>
+<rect height="8" width="8" x="62" y="84"></rect>
+<rect height="6" width="16" x="76" y="86"></rect>
+</svg>
+</div>
+<!-- Monospace Connection Details -->
+<div class="flex-1 w-full space-y-2">
+<div class="flex items-center justify-between px-3 py-1.5 rounded-lg bg-obsidian-canvas/70 border border-structural-border">
+<span class="font-body-sm text-body-sm text-cool-ink">服务器</span>
+<div class="flex items-center gap-2">
+<code class="font-telemetry-num text-telemetry-num text-frost-ink">192.168.1.24</code>
+<button class="copy-btn text-cool-ink hover:text-precision-cobalt transition-colors p-0.5 rounded" data-copy="192.168.1.24" title="复制服务器地址" type="button">
+<span class="material-symbols-outlined text-[15px]">content_copy</span>
+</button>
+</div>
+</div>
+<div class="flex items-center justify-between px-3 py-1.5 rounded-lg bg-obsidian-canvas/70 border border-structural-border">
+<span class="font-body-sm text-body-sm text-cool-ink">端口</span>
+<div class="flex items-center gap-2">
+<code class="font-telemetry-num text-telemetry-num text-frost-ink">8899</code>
+<button class="copy-btn text-cool-ink hover:text-precision-cobalt transition-colors p-0.5 rounded" data-copy="8899" title="复制端口" type="button">
+<span class="material-symbols-outlined text-[15px]">content_copy</span>
+</button>
+</div>
+</div>
+<div class="flex items-center justify-between px-3 py-1.5 rounded-lg bg-obsidian-canvas/70 border border-structural-border">
+<span class="font-body-sm text-body-sm text-cool-ink">密码</span>
+<div class="flex items-center gap-2">
+<code class="font-telemetry-num text-telemetry-num text-frost-ink">fk-892a</code>
+<button class="copy-btn text-cool-ink hover:text-precision-cobalt transition-colors p-0.5 rounded" data-copy="fk-892a" title="复制密码" type="button">
+<span class="material-symbols-outlined text-[15px]">content_copy</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Segmented OS Switcher + 3 Numbered Step Rows -->
+<div class="space-y-3">
+<div class="grid grid-cols-2 gap-1 p-1 rounded-lg bg-obsidian-canvas/80 border border-structural-border">
+<button class="os-tab px-3 py-1.5 rounded-md bg-surface-container-high text-frost-ink font-body-sm text-body-sm font-medium shadow-sm transition-all duration-150" id="tab-android" type="button">
+                Android 扫码自动代理
+              </button>
+<button class="os-tab px-3 py-1.5 rounded-md bg-transparent text-cool-ink hover:text-frost-ink font-body-sm text-body-sm transition-all duration-150" id="tab-ios" type="button">
+                iPhone / iPad 手动代理
+              </button>
+</div>
+<!-- Android Steps (Default Active) -->
+<ol class="space-y-2" id="steps-android">
+<li class="flex items-start gap-2.5 text-body-sm font-body-sm text-on-surface-variant">
+<span class="w-5 h-5 shrink-0 rounded-full bg-precision-cobalt/15 border border-precision-cobalt/30 text-precision-cobalt font-telemetry-num text-telemetry-num flex items-center justify-center mt-0.5">1</span>
+<span>同 Wi-Fi 打开 Flowkit App 扫描上方二维码配对；</span>
+</li>
+<li class="flex items-start gap-2.5 text-body-sm font-body-sm text-on-surface-variant">
+<span class="w-5 h-5 shrink-0 rounded-full bg-precision-cobalt/15 border border-precision-cobalt/30 text-precision-cobalt font-telemetry-num text-telemetry-num flex items-center justify-center mt-0.5">2</span>
+<span>允许创建本地 VPN（只写入系统代理指向 Mac，不中转流量）；</span>
+</li>
+<li class="flex items-start gap-2.5 text-body-sm font-body-sm text-on-surface-variant">
+<span class="w-5 h-5 shrink-0 rounded-full bg-precision-cobalt/15 border border-precision-cobalt/30 text-precision-cobalt font-telemetry-num text-telemetry-num flex items-center justify-center mt-0.5">3</span>
+<span>按提示安装 CA 证书即可查看 HTTPS 明文。</span>
+</li>
+</ol>
+<!-- iOS Steps (Hidden by Default) -->
+<ol class="space-y-2 hidden" id="steps-ios">
+<li class="flex items-start gap-2.5 text-body-sm font-body-sm text-on-surface-variant">
+<span class="w-5 h-5 shrink-0 rounded-full bg-precision-cobalt/15 border border-precision-cobalt/30 text-precision-cobalt font-telemetry-num text-telemetry-num flex items-center justify-center mt-0.5">1</span>
+<span>连接同一 Wi-Fi，进入「设置 → 无线局域网 → 配置代理」选择手动；</span>
+</li>
+<li class="flex items-start gap-2.5 text-body-sm font-body-sm text-on-surface-variant">
+<span class="w-5 h-5 shrink-0 rounded-full bg-precision-cobalt/15 border border-precision-cobalt/30 text-precision-cobalt font-telemetry-num text-telemetry-num flex items-center justify-center mt-0.5">2</span>
+<span>填入上方服务器 <code class="font-telemetry-num text-frost-ink">192.168.1.24</code> 与端口 <code class="font-telemetry-num text-frost-ink">8899</code>；</span>
+</li>
+<li class="flex items-start gap-2.5 text-body-sm font-body-sm text-on-surface-variant">
+<span class="w-5 h-5 shrink-0 rounded-full bg-precision-cobalt/15 border border-precision-cobalt/30 text-precision-cobalt font-telemetry-num text-telemetry-num flex items-center justify-center mt-0.5">3</span>
+<span>Safari 访问 <code class="font-telemetry-num text-frost-ink">flowkit.ca</code> 下载描述文件并在「关于本机」信任证书。</span>
+</li>
+</ol>
+</div>
+</div>
+</div>
+</section>
+<!-- 3. Bottom Wizard Action Bar -->
+<footer class="px-7 py-4 bg-satin-graphite/80 border-t border-structural-border flex flex-wrap items-center justify-between gap-4">
+<button class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-cool-ink hover:text-frost-ink hover:bg-surface-container-high/60 font-body-sm text-body-sm transition-all duration-150 active:scale-95" type="button">
+<span class="material-symbols-outlined text-[18px]">menu_book</span>
+<span>稍后在顶栏「指南」查看</span>
+</button>
+<div class="flex items-center gap-3">
+<button class="specular-btn-secondary px-4 py-2 rounded-lg bg-surface-container-high hover:bg-surface-bright border border-structural-border text-frost-ink font-body-md text-body-md font-medium transition-all duration-150 active:scale-95" type="button">
+          跳过手机配置
+        </button>
+<button class="specular-btn inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-precision-cobalt hover:bg-precision-cobalt/90 text-frost-ink font-body-md text-body-md font-medium transition-all duration-150 active:scale-95" type="button">
+<span>下一步：配置本机 HTTPS 证书</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</footer>
+</main>
+<script>
+    // OS Switcher micro-interaction
+    const tabAndroid = document.getElementById('tab-android');
+    const tabIos = document.getElementById('tab-ios');
+    const stepsAndroid = document.getElementById('steps-android');
+    const stepsIos = document.getElementById('steps-ios');
+
+    function setOsTab(active) {
+      if (active === 'android') {
+        tabAndroid.className = 'os-tab px-3 py-1.5 rounded-md bg-surface-container-high text-frost-ink font-body-sm text-body-sm font-medium shadow-sm transition-all duration-150';
+        tabIos.className = 'os-tab px-3 py-1.5 rounded-md bg-transparent text-cool-ink hover:text-frost-ink font-body-sm text-body-sm transition-all duration-150';
+        stepsAndroid.classList.remove('hidden');
+        stepsIos.classList.add('hidden');
+      } else {
+        tabIos.className = 'os-tab px-3 py-1.5 rounded-md bg-surface-container-high text-frost-ink font-body-sm text-body-sm font-medium shadow-sm transition-all duration-150';
+        tabAndroid.className = 'os-tab px-3 py-1.5 rounded-md bg-transparent text-cool-ink hover:text-frost-ink font-body-sm text-body-sm transition-all duration-150';
+        stepsIos.classList.remove('hidden');
+        stepsAndroid.classList.add('hidden');
+      }
+    }
+
+    tabAndroid.addEventListener('click', () => setOsTab('android'));
+    tabIos.addEventListener('click', () => setOsTab('ios'));
+
+    // Copy to clipboard micro-interaction
+    document.querySelectorAll('.copy-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const value = btn.getAttribute('data-copy');
+        if (navigator.clipboard && value) {
+          navigator.clipboard.writeText(value).catch(() => {});
+        }
+        const icon = btn.querySelector('.material-symbols-outlined');
+        const original = icon.textContent;
+        icon.textContent = 'check';
+        btn.classList.add('text-emerald-success');
+        setTimeout(() => {
+          icon.textContent = original;
+          btn.classList.remove('text-emerald-success');
+        }, 1200);
+      });
+    });
+  </script>
+</body></html>

@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Flowkit — 如何连接手机抓包</title>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary-fixed-dim": "#53e16f",
+            "surface-tint": "#005bc1",
+            "system-grouped-canvas": "#F2F2F7",
+            "on-surface-variant": "#414755",
+            "secondary-ink": "#8E8E93",
+            "on-secondary": "#ffffff",
+            "primary-container": "#0070eb",
+            "primary-fixed-dim": "#adc6ff",
+            "surface-container-highest": "#e0e2ed",
+            "on-tertiary-fixed-variant": "#7c2e00",
+            "surface": "#f9f9ff",
+            "surface-dim": "#d8d9e5",
+            "tertiary-fixed": "#ffdbcc",
+            "on-tertiary-container": "#fffbff",
+            "primary": "#0058bc",
+            "on-secondary-fixed-variant": "#00531c",
+            "surface-container-high": "#e6e8f3",
+            "on-primary-fixed-variant": "#004493",
+            "inverse-on-surface": "#eef0fc",
+            "true-obsidian-canvas": "#0B0B0D",
+            "on-primary-fixed": "#001a41",
+            "on-error": "#ffffff",
+            "on-tertiary": "#ffffff",
+            "secondary": "#006e28",
+            "system-orange": "#FF9500",
+            "on-error-container": "#93000a",
+            "secondary-fixed": "#72fe88",
+            "tertiary": "#9e3d00",
+            "surface-container": "#ecedf9",
+            "system-teal": "#30B0C7",
+            "surface-container-lowest": "#ffffff",
+            "on-primary": "#ffffff",
+            "tertiary-container": "#c64f00",
+            "error-container": "#ffdad6",
+            "error": "#ba1a1a",
+            "inverse-surface": "#2d3039",
+            "primary-fixed": "#d8e2ff",
+            "tertiary-ink": "#AEAEB2",
+            "on-secondary-container": "#00732a",
+            "outline": "#717786",
+            "primary-ink": "#1C1C1E",
+            "on-secondary-fixed": "#002107",
+            "on-tertiary-fixed": "#351000",
+            "secondary-container": "#6ffb85",
+            "pure-ceramic-card": "#FFFFFF",
+            "neutral-graphite-card": "#1C1C1E",
+            "tertiary-fixed-dim": "#ffb595",
+            "inverse-primary": "#adc6ff",
+            "surface-container-low": "#f1f3fe",
+            "background": "#f9f9ff",
+            "surface-variant": "#e0e2ed",
+            "system-red": "#FF3B30",
+            "on-surface": "#181c23",
+            "on-background": "#181c23",
+            "system-indigo": "#5856D6",
+            "on-primary-container": "#fefcff",
+            "surface-bright": "#f9f9ff",
+            "elevated-graphite": "#2C2C2E",
+            "outline-variant": "#c1c6d7"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "16px",
+            "gutter": "16px",
+            "space-md": "16px",
+            "space-sm": "8px",
+            "space-xl": "32px",
+            "space-xs": "4px",
+            "space-lg": "24px"
+          },
+          "fontFamily": {
+            "body-lg": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "caption": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "headline-lg": [
+              "\"-apple-system, SF Pro Display, sans-serif\""
+            ],
+            "body-sm": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "body-md": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ],
+            "monospace": [
+              "\"SF Mono, JetBrains Mono, monospace\""
+            ],
+            "headline-md": [
+              "\"-apple-system, SF Pro Display, sans-serif\""
+            ],
+            "headline-sm": [
+              "\"-apple-system, SF Pro Text, sans-serif\""
+            ]
+          },
+          "fontSize": {
+            "body-lg": [
+              "15px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "400"
+              }
+            ],
+            "caption": [
+              "12px",
+              {
+                "lineHeight": "15px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-lg": [
+              "28px",
+              {
+                "lineHeight": "34px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "700"
+              }
+            ],
+            "body-sm": [
+              "13px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "400"
+              }
+            ],
+            "body-md": [
+              "14px",
+              {
+                "lineHeight": "18px",
+                "fontWeight": "500"
+              }
+            ],
+            "monospace": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-md": [
+              "22px",
+              {
+                "lineHeight": "28px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-sm": [
+              "17px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "600"
+              }
+            ]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+</head>
+<body class="bg-system-grouped-canvas min-h-screen w-full relative overflow-hidden flex items-center justify-center p-6 antialiased">
+<div class="fixed inset-0 bg-cover bg-center blur-2xl scale-110 opacity-80 pointer-events-none" data-alt="A serene, minimalist macOS desktop wallpaper featuring soft abstract undulating waves in pale alabaster, cool silver, and whisper-soft sky blue gradients. High-key natural daylight illuminates the composition, creating an airy, calm, and ultra-clean Apple native light-mode aesthetic with zero visual clutter." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDlT2xqxYjeA8q9Gn1yUElND26Is5MrNV9M8Jn1e60OAI9eZYLMINJWT_3f5-wqbtvMay8ZyrRniFMzNKS3bQshAOcVH6cymVFImnVlho94LYx4zeEv1AGQo2SIyQ1vIgsY2TXhQI8O_JdqWeIhE1YtsWqMrARuo_0FZ_aiVQmnFaBYxAIxIrpA71mc9MUlYzApoqMgoqjkdaZT3vkJ4TBHd7tzmdRT2C_pGYzII0P11CLTCOWax94BlEa7qF_7uA')">
+</div>
+<div class="fixed inset-0 bg-system-grouped-canvas/55 backdrop-blur-md pointer-events-none"></div>
+<main class="relative z-10 w-full max-w-3xl bg-pure-ceramic-card rounded-xl shadow-2xl p-8 md:p-10">
+<div class="flex flex-col items-center">
+<div class="grid grid-cols-4 gap-2 w-48">
+<div class="h-1.5 rounded-full bg-secondary"></div>
+<div class="h-1.5 rounded-full bg-secondary"></div>
+<div class="h-1.5 rounded-full bg-secondary"></div>
+<div class="h-1.5 rounded-full bg-primary-container"></div>
+</div>
+<p class="font-caption text-caption text-secondary-ink mt-2.5">步骤 4 / 4 · 连接手机</p>
+</div>
+<div class="text-center mt-6">
+<h1 class="font-headline-lg text-headline-lg text-primary-ink">连接手机，同步抓取 App 流量</h1>
+<p class="font-body-lg text-body-lg text-secondary-ink mt-2">确保手机与这台 Mac 连在同一个 Wi-Fi，扫码即可完成配对。</p>
+<div aria-label="选择手机系统" class="mt-6 inline-flex items-center bg-system-grouped-canvas p-1 rounded-lg" role="tablist">
+<button class="bg-pure-ceramic-card text-primary-ink shadow-sm rounded-md px-4 py-1.5 font-body-md text-body-md transition-all" id="tab-android" onclick="switchOS('android')" type="button">
+          Android 手机（推荐扫码）
+        </button>
+<button class="text-secondary-ink hover:text-primary-ink rounded-md px-4 py-1.5 font-body-md text-body-md transition-all" id="tab-ios" onclick="switchOS('ios')" type="button">
+          iPhone / iPad
+        </button>
+</div>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-12 gap-7 mt-8 items-stretch">
+<div class="md:col-span-5 bg-system-grouped-canvas/75 rounded-xl p-6 flex flex-col items-center justify-center text-center">
+<div class="bg-pure-ceramic-card p-4 rounded-xl shadow-sm">
+<div aria-label="配对二维码" class="grid grid-cols-9 gap-1 w-36 h-36">
+<div class="col-span-3 row-span-3 border-4 border-primary-ink rounded-sm flex items-center justify-center"><div class="w-3 h-3 bg-primary-ink"></div></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="col-span-3 row-span-3 border-4 border-primary-ink rounded-sm flex items-center justify-center"><div class="w-3 h-3 bg-primary-ink"></div></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="col-span-3 row-span-3 border-4 border-primary-ink rounded-sm flex items-center justify-center"><div class="w-3 h-3 bg-primary-ink"></div></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+<div class="bg-pure-ceramic-card"></div>
+<div class="bg-primary-ink rounded-xs"></div>
+</div>
+</div>
+<button class="mt-5 inline-flex items-center gap-2 bg-pure-ceramic-card hover:bg-surface-container-low px-3.5 py-1.5 rounded-full shadow-sm transition-all active:scale-95" onclick="copyAddress()" type="button">
+<span class="font-monospace text-monospace text-primary-ink" id="proxy-address">192.168.1.24 : 8899</span>
+<span class="material-symbols-outlined text-secondary-ink text-base" id="copy-icon">content_copy</span>
+</button>
+<div class="mt-3 flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="font-caption text-caption text-secondary-ink" id="status-text">局域网监听已开启</span>
+</div>
+</div>
+<div class="md:col-span-7 flex flex-col justify-center">
+<div class="bg-system-grouped-canvas/65 rounded-xl divide-y divide-outline-variant/40 overflow-hidden">
+<div class="p-4 flex items-start gap-4">
+<div class="w-7 h-7 rounded-full bg-primary-container text-on-primary flex items-center justify-center shrink-0 font-body-md text-body-md mt-0.5">1</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-primary-ink" id="step1-title">打开手机版 Flowkit 扫码</h3>
+<p class="font-body-sm text-body-sm text-secondary-ink mt-1" id="step1-desc">点击「扫码一键配对」扫描左侧二维码，自动连接这台 Mac。</p>
+</div>
+</div>
+<div class="p-4 flex items-start gap-4">
+<div class="w-7 h-7 rounded-full bg-system-teal text-on-primary flex items-center justify-center shrink-0 font-body-md text-body-md mt-0.5">2</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-primary-ink">允许创建本地代理 VPN</h3>
+<p class="font-body-sm text-body-sm text-secondary-ink mt-1">仅将手机系统代理指向 Mac，不中转流量，无需手动改 Wi-Fi。</p>
+</div>
+</div>
+<div class="p-4 flex items-start gap-4">
+<div class="w-7 h-7 rounded-full bg-secondary text-on-secondary flex items-center justify-center shrink-0 font-body-md text-body-md mt-0.5">3</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-primary-ink">按提示安装 CA 证书</h3>
+<p class="font-body-sm text-body-sm text-secondary-ink mt-1">完成证书安装后，即可在 Mac 实时查看与改写手机 HTTPS 请求。</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-8 pt-6 border-t border-outline-variant/30 flex items-center justify-between">
+<button class="font-body-md text-body-md text-secondary-ink hover:text-primary-ink px-3 py-2 rounded-lg transition-colors" type="button">
+        上一步
+      </button>
+<div class="flex items-center gap-3">
+<button class="font-body-md text-body-md text-secondary-ink hover:text-primary-ink px-4 py-2 rounded-lg transition-colors" type="button">
+          暂不连接手机
+        </button>
+<button class="bg-primary-container hover:bg-primary text-on-primary font-body-md text-body-md px-6 py-2.5 rounded-full shadow-sm transition-all active:scale-95" type="button">
+          完成并开始使用
+        </button>
+</div>
+</div>
+</main>
+<div class="fixed bottom-4 left-1/2 -translate-x-1/2 px-3 py-2 rounded-2xl bg-pure-ceramic-card/55 backdrop-blur-xl shadow-lg flex items-center gap-3 z-0 pointer-events-none opacity-80">
+<div class="w-9 h-9 rounded-xl bg-primary-container/80"></div>
+<div class="w-9 h-9 rounded-xl bg-system-teal/80"></div>
+<div class="w-9 h-9 rounded-xl bg-secondary/80"></div>
+<div class="w-9 h-9 rounded-xl bg-system-orange/80"></div>
+<div class="w-px h-6 bg-outline-variant/50 mx-0.5"></div>
+<div class="w-9 h-9 rounded-xl bg-system-indigo/80"></div>
+</div>
+<script>
+    function switchOS(os) {
+      const tabAndroid = document.getElementById('tab-android');
+      const tabIos = document.getElementById('tab-ios');
+      const step1Title = document.getElementById('step1-title');
+      const step1Desc = document.getElementById('step1-desc');
+
+      if (os === 'android') {
+        tabAndroid.className = 'bg-pure-ceramic-card text-primary-ink shadow-sm rounded-md px-4 py-1.5 font-body-md text-body-md transition-all';
+        tabIos.className = 'text-secondary-ink hover:text-primary-ink rounded-md px-4 py-1.5 font-body-md text-body-md transition-all';
+        step1Title.textContent = '打开手机版 Flowkit 扫码';
+        step1Desc.textContent = '点击「扫码一键配对」扫描左侧二维码，自动连接这台 Mac。';
+      } else {
+        tabIos.className = 'bg-pure-ceramic-card text-primary-ink shadow-sm rounded-md px-4 py-1.5 font-body-md text-body-md transition-all';
+        tabAndroid.className = 'text-secondary-ink hover:text-primary-ink rounded-md px-4 py-1.5 font-body-md text-body-md transition-all';
+        step1Title.textContent = '使用 iPhone 相机扫码';
+        step1Desc.textContent = '打开 iOS 相机或 Flowkit 客户端扫描左侧二维码，快速配置代理。';
+      }
+    }
+
+    function copyAddress() {
+      const addr = document.getElementById('proxy-address').textContent.replace(/\s+/g, '');
+      const icon = document.getElementById('copy-icon');
+      const status = document.getElementById('status-text');
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(addr).catch(() => {});
+      }
+      icon.textContent = 'check';
+      status.textContent = '已复制代理地址';
+      setTimeout(() => {
+        icon.textContent = 'content_copy';
+        status.textContent = '局域网监听已开启';
+      }, 1800);
+    }
+  </script>
+</body></html>

@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>Flowkit - 连接 Mac</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Plus+Jakarta+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "inverse-surface": "#dae3f5",
+            "surface-variant": "#2c3543",
+            "on-error-container": "#ffdad6",
+            "error-container": "#93000a",
+            "on-secondary-container": "#b5b8c3",
+            "elevated-card": "#1D222D",
+            "inverse-primary": "#5d5e64",
+            "on-tertiary": "#2b303c",
+            "outline": "#909095",
+            "secondary": "#c3c6d1",
+            "secondary-fixed-dim": "#c3c6d1",
+            "on-tertiary-fixed": "#171c26",
+            "surface-container-highest": "#2c3543",
+            "tertiary": "#c2c6d5",
+            "surface-container-low": "#131c29",
+            "on-secondary-fixed": "#181c24",
+            "tertiary-fixed-dim": "#c2c6d5",
+            "secondary-container": "#454952",
+            "surface-dim": "#0a1421",
+            "primary-container": "#0f1116",
+            "on-primary": "#2e3036",
+            "surface-container-lowest": "#060e1b",
+            "emerald-success": "#10B981",
+            "satin-graphite": "#161A22",
+            "primary-fixed": "#e2e2e9",
+            "surface-container": "#17202d",
+            "coral-alert": "#E11D48",
+            "indigo-map": "#6366F1",
+            "on-tertiary-container": "#787d8a",
+            "surface-bright": "#313a48",
+            "on-tertiary-fixed-variant": "#424753",
+            "on-surface": "#dae3f5",
+            "tertiary-fixed": "#dee2f1",
+            "secondary-fixed": "#dfe2ee",
+            "on-secondary-fixed-variant": "#434750",
+            "precision-cobalt": "#4F8FF7",
+            "inverse-on-surface": "#28313f",
+            "error": "#ffb4ab",
+            "on-secondary": "#2c3039",
+            "frost-ink": "#F1F3F8",
+            "on-primary-fixed": "#1a1b21",
+            "surface": "#0a1421",
+            "cool-ink": "#8E97A8",
+            "teal-rewrite": "#0D9488",
+            "on-surface-variant": "#c6c6cb",
+            "surface-container-high": "#222a38",
+            "frosted-slate": "rgba(22, 26, 34, 0.78)",
+            "structural-border": "rgba(255, 255, 255, 0.07)",
+            "on-primary-fixed-variant": "#45474c",
+            "obsidian-canvas": "#0F1116",
+            "on-background": "#dae3f5",
+            "surface-tint": "#c6c6cd",
+            "muted-ink": "#5C6475",
+            "primary": "#c6c6cd",
+            "on-error": "#690005",
+            "on-primary-container": "#7b7c83",
+            "primary-fixed-dim": "#c6c6cd",
+            "tertiary-container": "#0c111b",
+            "amber-caution": "#D97706",
+            "outline-variant": "#46464b",
+            "specular-rim": "rgba(255, 255, 255, 0.09)",
+            "background": "#0a1421"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-md": "1rem",
+            "space-xl": "2rem",
+            "space-sm": "0.5rem",
+            "gutter": "1rem",
+            "space-xs": "0.25rem",
+            "margin": "1.25rem"
+          },
+          "fontFamily": {
+            "telemetry-num": [
+              "JetBrains Mono"
+            ],
+            "body-md": [
+              "Plus Jakarta Sans"
+            ],
+            "headline-lg": [
+              "Geist"
+            ],
+            "body-lg": [
+              "Plus Jakarta Sans"
+            ],
+            "body-sm": [
+              "Plus Jakarta Sans"
+            ],
+            "headline-sm": [
+              "Geist"
+            ],
+            "headline-md": [
+              "Geist"
+            ]
+          },
+          "fontSize": {
+            "telemetry-num": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "400"
+              }
+            ],
+            "body-md": [
+              "13px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-lg": [
+              "24px",
+              {
+                "lineHeight": "32px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "600"
+              }
+            ],
+            "body-lg": [
+              "14px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "400"
+              }
+            ],
+            "body-sm": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-sm": [
+              "15px",
+              {
+                "lineHeight": "20px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "500"
+              }
+            ],
+            "headline-md": [
+              "18px",
+              {
+                "lineHeight": "24px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "600"
+              }
+            ]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .specular-card {
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.09), 0 10px 30px -10px rgba(0, 0, 0, 0.55);
+    }
+    .specular-pill {
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.14), 0 4px 12px -2px rgba(0, 0, 0, 0.35);
+    }
+    .frosted-chrome {
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-obsidian-canvas text-frost-ink min-h-screen antialiased selection:bg-precision-cobalt/30 selection:text-frost-ink">
+<!-- Top Frosted App Bar -->
+<header class="fixed top-0 left-0 w-full z-50 flex justify-between items-center px-4 py-3 bg-frosted-slate dark:bg-frosted-slate backdrop-blur-xl frosted-chrome shadow-md dark:shadow-md">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-precision-cobalt/15 flex items-center justify-center text-precision-cobalt specular-pill">
+<span class="material-symbols-outlined text-[20px]" data-icon="hub">hub</span>
+</div>
+<span class="font-headline-md text-headline-md text-frost-ink dark:text-frost-ink font-bold tracking-tight">Flowkit</span>
+</div>
+<button class="min-h-[36px] px-3 py-1.5 rounded-full bg-surface-container-high/80 hover:bg-surface-container-high text-cool-ink hover:text-frost-ink flex items-center gap-1.5 transition-all duration-150 active:scale-95 specular-pill" type="button">
+<span class="material-symbols-outlined text-[16px] text-precision-cobalt" data-icon="explore">explore</span>
+<span class="font-body-sm text-body-sm font-medium">配置指南</span>
+</button>
+</header>
+<!-- Main Single-Column Content -->
+<main class="max-w-md mx-auto px-4 pt-20 pb-28 space-y-5">
+<!-- 1. Primary Focal Hero Card (QR Pairing) -->
+<section class="bg-elevated-card rounded-2xl p-5 specular-card relative overflow-hidden">
+<div class="flex items-start justify-between gap-3 mb-4">
+<div class="w-12 h-12 rounded-xl bg-precision-cobalt/15 flex items-center justify-center text-precision-cobalt specular-pill shrink-0">
+<span class="material-symbols-outlined text-[26px]" data-icon="qr_code_scanner">qr_code_scanner</span>
+</div>
+<span class="px-2.5 py-1 rounded-full bg-emerald-success/15 text-emerald-success font-body-sm text-body-sm font-medium">推荐</span>
+</div>
+<h1 class="font-headline-md text-headline-md text-frost-ink mb-2">扫码一键配对 Mac</h1>
+<p class="font-body-md text-body-md text-cool-ink mb-5 leading-relaxed">
+        打开 Mac 端 Flowkit 点击「手机抓包」，扫码即可自动连接并配置代理，无需手动改 Wi-Fi。
+      </p>
+<button class="w-full min-h-[48px] px-4 py-3 rounded-xl bg-precision-cobalt hover:bg-precision-cobalt/90 text-frost-ink font-headline-sm text-headline-sm flex items-center justify-center gap-2 transition-all duration-150 active:scale-[0.98] specular-pill" type="button">
+<span class="material-symbols-outlined text-[20px]" data-icon="qr_code_scanner">qr_code_scanner</span>
+<span>扫描 Mac 二维码配对</span>
+</button>
+</section>
+<!-- 2. Nearby Mac Auto-Discovery Section -->
+<section class="space-y-2.5">
+<div class="flex items-center justify-between px-1">
+<div class="flex items-center gap-2">
+<span class="relative flex h-2.5 w-2.5">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-precision-cobalt opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-precision-cobalt"></span>
+</span>
+<h2 class="font-headline-sm text-headline-sm text-frost-ink">附近的 Mac</h2>
+</div>
+<span class="font-body-sm text-body-sm text-muted-ink">局域网自动发现</span>
+</div>
+<button class="w-full text-left bg-elevated-card hover:bg-surface-container-high/60 rounded-2xl p-4 specular-card flex items-center justify-between gap-3 transition-all duration-150 active:scale-[0.99] min-h-[72px]" type="button">
+<div class="flex items-center gap-3.5 min-w-0">
+<div class="w-11 h-11 rounded-xl bg-surface-container-high flex items-center justify-center text-frost-ink specular-pill shrink-0">
+<span class="material-symbols-outlined text-[22px]" data-icon="desktop_mac">desktop_mac</span>
+</div>
+<div class="min-w-0">
+<div class="font-headline-sm text-headline-sm text-frost-ink truncate">MacBook Pro · Studio</div>
+<div class="font-telemetry-num text-telemetry-num text-cool-ink tabular-nums mt-0.5">192.168.1.24:8899</div>
+</div>
+</div>
+<div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-precision-cobalt/15 text-precision-cobalt font-body-sm text-body-sm font-medium shrink-0">
+<span>连接</span>
+<span class="material-symbols-outlined text-[16px]" data-icon="chevron_right">chevron_right</span>
+</div>
+</button>
+</section>
+<!-- 3. Collapsible Manual Connection Disclosure Card -->
+<section class="bg-elevated-card rounded-2xl specular-card overflow-hidden">
+<button aria-expanded="false" class="w-full min-h-[56px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-surface-container-high/40 transition-colors duration-150" id="manual-toggle-btn" type="button">
+<div class="flex items-center gap-3">
+<div class="w-9 h-9 rounded-lg bg-surface-container-high flex items-center justify-center text-cool-ink shrink-0">
+<span class="material-symbols-outlined text-[18px]" data-icon="tune">tune</span>
+</div>
+<span class="font-body-lg text-body-lg text-frost-ink font-medium">手动输入 IP、端口与密码</span>
+</div>
+<span class="material-symbols-outlined text-[20px] text-cool-ink transition-transform duration-200" data-icon="expand_more" id="manual-chevron">expand_more</span>
+</button>
+<div class="hidden px-4 pb-4 pt-1 space-y-3 border-t border-structural-border" id="manual-drawer">
+<div class="grid grid-cols-3 gap-2.5 pt-2">
+<div class="col-span-2">
+<label class="block font-body-sm text-body-sm text-cool-ink mb-1">Mac IP 地址</label>
+<input class="w-full min-h-[44px] px-3 rounded-lg bg-satin-graphite border border-structural-border focus:border-precision-cobalt focus:ring-1 focus:ring-precision-cobalt font-telemetry-num text-telemetry-num text-frost-ink placeholder:text-muted-ink outline-none" placeholder="192.168.1.24" type="text"/>
+</div>
+<div>
+<label class="block font-body-sm text-body-sm text-cool-ink mb-1">端口</label>
+<input class="w-full min-h-[44px] px-3 rounded-lg bg-satin-graphite border border-structural-border focus:border-precision-cobalt focus:ring-1 focus:ring-precision-cobalt font-telemetry-num text-telemetry-num text-frost-ink placeholder:text-muted-ink outline-none" placeholder="8899" type="text"/>
+</div>
+</div>
+<div>
+<label class="block font-body-sm text-body-sm text-cool-ink mb-1">配对密码（可选）</label>
+<input class="w-full min-h-[44px] px-3 rounded-lg bg-satin-graphite border border-structural-border focus:border-precision-cobalt focus:ring-1 focus:ring-precision-cobalt font-body-md text-body-md text-frost-ink placeholder:text-muted-ink outline-none" placeholder="输入配对密码" type="password"/>
+</div>
+<button class="w-full min-h-[44px] rounded-xl bg-surface-container-high hover:bg-surface-bright text-frost-ink font-body-md text-body-md font-medium transition-all duration-150 active:scale-[0.98]" type="button">
+          连接代理
+        </button>
+</div>
+</section>
+<!-- 4. Bottom Embedded Onboarding Preview Sheet -->
+<section class="bg-satin-graphite/95 frosted-chrome rounded-2xl p-4 specular-card space-y-4">
+<div class="flex items-center justify-between">
+<h3 class="font-headline-sm text-headline-sm text-frost-ink">3 步连上 Mac 与信任证书</h3>
+<span class="font-telemetry-num text-telemetry-num text-precision-cobalt bg-precision-cobalt/15 px-2.5 py-0.5 rounded-full">步骤 2 / 3</span>
+</div>
+<!-- 3-Segment Progress Bar -->
+<div class="grid grid-cols-3 gap-1.5">
+<div class="h-1.5 rounded-full bg-precision-cobalt"></div>
+<div class="h-1.5 rounded-full bg-precision-cobalt"></div>
+<div class="h-1.5 rounded-full bg-surface-container-high"></div>
+</div>
+<!-- Smartphone-to-Mac Icon Diagram -->
+<div class="bg-elevated-card/80 rounded-xl p-3.5 flex items-center justify-center gap-4 border border-structural-border">
+<div class="flex flex-col items-center gap-1">
+<div class="w-10 h-10 rounded-xl bg-surface-container-high flex items-center justify-center text-frost-ink">
+<span class="material-symbols-outlined text-[20px]" data-icon="smartphone">smartphone</span>
+</div>
+<span class="font-body-sm text-body-sm text-cool-ink">本机</span>
+</div>
+<div class="flex items-center gap-1 text-precision-cobalt">
+<span class="w-4 h-[1px] bg-precision-cobalt/50"></span>
+<span class="material-symbols-outlined text-[18px]" data-icon="sync_alt">sync_alt</span>
+<span class="w-4 h-[1px] bg-precision-cobalt/50"></span>
+</div>
+<div class="flex flex-col items-center gap-1">
+<div class="w-10 h-10 rounded-xl bg-precision-cobalt/15 flex items-center justify-center text-precision-cobalt">
+<span class="material-symbols-outlined text-[20px]" data-icon="laptop_mac">laptop_mac</span>
+</div>
+<span class="font-body-sm text-body-sm text-cool-ink">Mac</span>
+</div>
+</div>
+<!-- Privacy Explanation -->
+<div class="flex items-start gap-2.5 px-1">
+<span class="material-symbols-outlined text-[18px] text-emerald-success shrink-0 mt-0.5" data-icon="verified_user">verified_user</span>
+<p class="font-body-sm text-body-sm text-cool-ink leading-relaxed">
+          本地 VPN 仅将系统代理指向 Mac，不转发数据
+        </p>
+</div>
+<!-- Quick Action Icon Buttons -->
+<div class="grid grid-cols-2 gap-2.5 pt-1">
+<button class="min-h-[44px] px-3 py-2 rounded-xl bg-elevated-card hover:bg-surface-container-high text-cool-ink hover:text-frost-ink font-body-sm text-body-sm font-medium flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-[0.98] specular-pill" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="security">security</span>
+<span>打开安全设置</span>
+</button>
+<button class="min-h-[44px] px-3 py-2 rounded-xl bg-precision-cobalt/15 hover:bg-precision-cobalt/25 text-precision-cobalt font-body-sm text-body-sm font-medium flex items-center justify-center gap-1.5 transition-all duration-150 active:scale-[0.98] specular-pill" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="verified_user">verified_user</span>
+<span>下一步：安装 CA 证书</span>
+</button>
+</div>
+</section>
+</main>
+<!-- BottomNavBar (Shared Component) -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-2 py-2 bg-frosted-slate dark:bg-frosted-slate backdrop-blur-xl frosted-chrome shadow-lg dark:shadow-lg">
+<a class="flex flex-col items-center justify-center bg-surface-container-high dark:bg-surface-container-high text-precision-cobalt dark:text-precision-cobalt rounded-xl px-4 py-1.5 min-h-[44px] transition-all duration-150 active:scale-95" href="#connect">
+<span class="material-symbols-outlined text-[22px]" data-icon="qr_code_scanner">qr_code_scanner</span>
+<span class="font-body-sm text-body-sm mt-0.5">连接</span>
+</a>
+<a class="flex flex-col items-center justify-center text-cool-ink dark:text-cool-ink hover:bg-surface-container dark:hover:bg-surface-container hover:text-frost-ink dark:hover:text-frost-ink rounded-xl px-4 py-1.5 min-h-[44px] transition-all duration-150 active:scale-95" href="#capture">
+<span class="material-symbols-outlined text-[22px]" data-icon="monitoring">monitoring</span>
+<span class="font-body-sm text-body-sm mt-0.5">抓包</span>
+</a>
+<a class="flex flex-col items-center justify-center text-cool-ink dark:text-cool-ink hover:bg-surface-container dark:hover:bg-surface-container hover:text-frost-ink dark:hover:text-frost-ink rounded-xl px-4 py-1.5 min-h-[44px] transition-all duration-150 active:scale-95" href="#settings">
+<span class="material-symbols-outlined text-[22px]" data-icon="settings">settings</span>
+<span class="font-body-sm text-body-sm mt-0.5">设置</span>
+</a>
+</nav>
+<script>
+    const manualBtn = document.getElementById('manual-toggle-btn');
+    const manualDrawer = document.getElementById('manual-drawer');
+    const manualChevron = document.getElementById('manual-chevron');
+
+    manualBtn.addEventListener('click', () => {
+      const isExpanded = manualBtn.getAttribute('aria-expanded') === 'true';
+      manualBtn.setAttribute('aria-expanded', !isExpanded);
+      manualDrawer.classList.toggle('hidden');
+      manualChevron.style.transform = isExpanded ? 'rotate(0deg)' : 'rotate(180deg)';
+    });
+  </script>
+</body></html>
