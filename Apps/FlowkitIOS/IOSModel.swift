@@ -99,6 +99,26 @@ final class IOSModel: ObservableObject {
             status = "演示数据"
             proxyProbe = .ready(vpnSummary: "共享电脑 TUN VPN")
             showSetupSheet = false
+            #if DEBUG
+            // Screenshot helper (debug builds, demo data only): -FlowkitShot detail|setup|connect
+            let args = ProcessInfo.processInfo.arguments
+            if let index = args.firstIndex(of: "-FlowkitShot"), index + 1 < args.count {
+                switch args[index + 1] {
+                case "detail":
+                    selectedID = (flows.first { $0.kind == .json && $0.statusCode == 200 } ?? flows.first)?.id
+                case "setup":
+                    host = "192.168.1.8"
+                    macName = "MacBook Pro"
+                    certTrusted = true
+                    showSetupSheet = true
+                case "connect":
+                    connected = false
+                    status = "正在寻找局域网内的 Mac…"
+                default:
+                    break
+                }
+            }
+            #endif
             return
         }
         if !defaults.bool(forKey: "ios_onboarded") {

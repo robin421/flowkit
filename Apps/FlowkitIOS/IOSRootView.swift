@@ -259,6 +259,8 @@ struct SessionView: View {
                     Section {
                         ForEach(model.filtered) { flow in
                             FlowRow(flow: flow, pinned: model.pinned.contains(flow.id))
+                                // iPad keeps the row selected on a solid accent fill: tinted badges turn white there.
+                                .environment(\.flowRowSelected, model.selectedID == flow.id)
                                 .tag(flow.id)
                                 .swipeActions(edge: .leading) {
                                     Button {
@@ -879,6 +881,7 @@ struct KindChips: View {
 struct FlowRow: View {
     var flow: Flow
     var pinned: Bool
+    @Environment(\.flowRowSelected) private var rowSelected
 
     var body: some View {
         let status = IOSStatus.color(flow)
@@ -887,14 +890,14 @@ struct FlowRow: View {
                 IOSMethodBadge(method: flow.method)
                 Text(flow.statusCode.map(String.init) ?? IOSStatus.phaseText(flow))
                     .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(status)
+                    .foregroundStyle(rowSelected ? Color.white : status)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(status.opacity(0.13), in: Capsule())
+                    .background((rowSelected ? Color.white : status).opacity(rowSelected ? 0.22 : 0.13), in: Capsule())
                 if pinned {
                     Image(systemName: "star.fill")
                         .font(.caption2)
-                        .foregroundStyle(IOSColors.orange)
+                        .foregroundStyle(rowSelected ? Color.white : IOSColors.orange)
                         .accessibilityLabel("已收藏")
                 }
                 Spacer()

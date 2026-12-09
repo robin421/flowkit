@@ -314,6 +314,13 @@ final class AppModel: ObservableObject {
             selection = [flows[0].id]
             statusMessage = "演示数据（未启动代理）"
             sessionName = "演示会话"
+            #if DEBUG
+            // Screenshot helper (debug builds, demo data only): -FlowkitShot phone
+            let args = CommandLine.arguments
+            if let index = args.firstIndex(of: "-FlowkitShot"), index + 1 < args.count, args[index + 1] == "phone" {
+                showPhone = true
+            }
+            #endif
         } else {
             refreshMacVPNEnvironment()
             if !onboarded { showOnboarding = true }

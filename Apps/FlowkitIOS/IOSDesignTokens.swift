@@ -79,17 +79,30 @@ struct IOSControlTile: View {
     }
 }
 
+/// True inside a list row that is drawn selected (solid accent fill), so tinted badges switch to white.
+private struct FlowRowSelectedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var flowRowSelected: Bool {
+        get { self[FlowRowSelectedKey.self] }
+        set { self[FlowRowSelectedKey.self] = newValue }
+    }
+}
+
 struct IOSMethodBadge: View {
     var method: String
+    @Environment(\.flowRowSelected) private var rowSelected
 
     var body: some View {
-        let tint = Self.color(method)
+        let tint = rowSelected ? Color.white : Self.color(method)
         Text(method)
             .font(.system(size: 10.5, weight: .bold, design: .monospaced))
             .foregroundStyle(tint)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .background(tint.opacity(rowSelected ? 0.22 : 0.13), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
 
     static func color(_ method: String) -> Color {
@@ -136,14 +149,16 @@ enum IOSStatus {
 struct IOSBadge: View {
     var text: String
     var tint: Color
+    @Environment(\.flowRowSelected) private var rowSelected
 
     var body: some View {
+        let color = rowSelected ? Color.white : tint
         Text(text)
             .font(.caption2.weight(.medium))
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
-            .background(tint.opacity(0.15), in: Capsule())
-            .foregroundStyle(tint)
+            .background(color.opacity(rowSelected ? 0.22 : 0.15), in: Capsule())
+            .foregroundStyle(color)
     }
 }
 
