@@ -65,8 +65,7 @@ val FlowKind.icon: ImageVector
 @Composable
 fun statusColor(flow: Flow): Color = when (flow.phase) {
     FlowPhase.FAILED, FlowPhase.DROPPED -> StatusColors.red
-    FlowPhase.WAITING_BREAKPOINT -> StatusColors.orange
-    FlowPhase.ACTIVE -> StatusColors.yellow
+    FlowPhase.WAITING_BREAKPOINT, FlowPhase.ACTIVE -> StatusColors.orange
     FlowPhase.COMPLETE -> when (flow.statusCode ?: 0) {
         in 200..299 -> StatusColors.green
         in 300..399 -> StatusColors.blue
@@ -76,12 +75,14 @@ fun statusColor(flow: Flow): Color = when (flow.phase) {
     }
 }
 
-fun methodColor(method: String): Color = when (method) {
+@Composable
+fun methodColor(method: String): Color = when (method.uppercase()) {
     "GET" -> StatusColors.blue
     "POST" -> StatusColors.green
     "PUT", "PATCH" -> StatusColors.orange
     "DELETE" -> StatusColors.red
-    else -> StatusColors.purple
+    "CONNECT" -> MaterialTheme.colorScheme.onSurfaceVariant
+    else -> StatusColors.indigo
 }
 
 fun phaseText(flow: Flow): String = when (flow.phase) {
@@ -105,27 +106,45 @@ fun Tag(text: String, color: Color) {
     )
 }
 
+/** Same badge vocabulary and colors as the Mac `FlowBadges` and iOS `IOSFlowBadges`. */
+@Composable
+fun FlowBadges(flow: Flow) {
+    if (flow.phase == FlowPhase.WAITING_BREAKPOINT) Tag("在 Mac 上等待断点", StatusColors.orange)
+    if (flow.mappedNote?.startsWith("Map Local") == true) Tag("本地 Mock", StatusColors.teal)
+    if (flow.mappedNote?.startsWith("Map Remote") == true) Tag("转发", StatusColors.indigo)
+    if (flow.rewritten && flow.mappedNote == null) Tag("改写", StatusColors.indigo)
+    if (flow.isReplay) Tag("重放", StatusColors.blue)
+    if (flow.breakpointNote == "旁路，未解密") Tag("未解密", MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 @Composable
 fun FlowRow(flow: Flow, pinned: Boolean, modifier: Modifier = Modifier) {
     val status = statusColor(flow)
+    val methodTint = methodColor(flow.method)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(7.dp).background(status, CircleShape))
             Text(
                 flow.method,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                color = methodColor(flow.method),
+                color = methodTint,
+                modifier = Modifier
+                    .background(methodTint.copy(alpha = 0.13f), RoundedCornerShape(5.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             )
             Text(
                 flow.statusCode?.toString() ?: phaseText(flow),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
                 color = status,
+                modifier = Modifier
+                    .background(status.copy(alpha = 0.13f), RoundedCornerShape(50))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             )
-            if (pinned) Icon(Icons.Filled.Star, "已收藏", Modifier.size(12.dp), tint = StatusColors.yellow)
+            if (pinned) Icon(Icons.Filled.Star, "已收藏", Modifier.size(13.dp), tint = StatusColors.orange)
             Spacer(Modifier.weight(1f))
             Text(flow.durationText, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = muted)
         }
@@ -141,12 +160,9 @@ fun FlowRow(flow: Flow, pinned: Boolean, modifier: Modifier = Modifier) {
             Icon(flow.kind.icon, null, Modifier.size(13.dp), tint = muted)
             Text(flow.kind.title, style = MaterialTheme.typography.labelSmall, color = muted)
             Spacer(Modifier.width(2.dp))
-            if (flow.rewritten) Tag("改写", StatusColors.teal)
-            if (flow.mappedNote != null) Tag("Map", StatusColors.purple)
-            if (flow.isReplay) Tag("重放", StatusColors.indigo)
-            if (flow.phase == FlowPhase.WAITING_BREAKPOINT) Tag("在 Mac 上等待断点", StatusColors.orange)
+            FlowBadges(flow)
             Spacer(Modifier.weight(1f))
-            Text(flow.sizeText, style = MaterialTheme.typography.labelSmall, color = muted)
+            Text(flow.sizeText, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = muted)
         }
     }
 }

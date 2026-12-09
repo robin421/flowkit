@@ -9,12 +9,27 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
     SWIFT_STRICT_CONCURRENCY: minimal
 packages:
   FlowCore:
     path: Packages/FlowCore
 targets:
+  FlowkitMCP:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Apps/FlowkitMCP
+    dependencies:
+      - package: FlowCore
+        product: FlowCore
+    settings:
+      base:
+        PRODUCT_NAME: flowkit-mcp
+        SWIFT_VERSION: "5.0"
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
   FlowkitMac:
     type: application
     platform: macOS
@@ -23,6 +38,18 @@ targets:
     dependencies:
       - package: FlowCore
         product: FlowCore
+      - target: FlowkitMCP
+        embed: false
+    postBuildScripts:
+      - name: Embed flowkit-mcp Helper
+        script: |
+          set -e
+          SRC="${BUILT_PRODUCTS_DIR}/flowkit-mcp"
+          DST_DIR="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
+          mkdir -p "${DST_DIR}"
+          ditto "${SRC}" "${DST_DIR}/flowkit-mcp"
+          chmod +x "${DST_DIR}/flowkit-mcp"
+          /usr/bin/codesign --force --sign - "${DST_DIR}/flowkit-mcp"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.flowkit.mac
@@ -37,6 +64,40 @@ targets:
         INFOPLIST_FILE: Apps/FlowkitMac/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
+  # Mac App Store build: same sources as FlowkitMac, App Sandbox on, compiled with APP_STORE.
+  # It never changes the system proxy or runs helper tools; see Apps/FlowkitMac/Distribution.swift.
+  FlowkitMacStore:
+    type: application
+    platform: macOS
+    sources:
+      - path: Apps/FlowkitMac
+    dependencies:
+      - package: FlowCore
+        product: FlowCore
+    entitlements:
+      path: Apps/FlowkitMacStore.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.network.server: true
+        com.apple.security.files.user-selected.read-write: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.uric.flowkit
+        PRODUCT_NAME: Flowkit
+        SWIFT_VERSION: "5.0"
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        DEVELOPMENT_TEAM: CMM5C9RFHX
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_STORE"
+        # Note: Debug builds of FlowkitMac and FlowkitMacStore both produce Debug/Flowkit.app, so the
+        # last one built wins locally. Archives are separate. (A custom build dir breaks SwiftPM resources.)
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Apps/FlowkitMac/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
   FlowkitIOS:
     type: application
     platform: iOS
@@ -47,8 +108,12 @@ targets:
         product: FlowCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.flowkit.ios
+        PRODUCT_BUNDLE_IDENTIFIER: com.uric.flowkit
         PRODUCT_NAME: Flowkit
+        DEVELOPMENT_TEAM: CMM5C9RFHX
+        CODE_SIGN_STYLE: Automatic
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         SWIFT_VERSION: "5.0"
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -63,6 +128,14 @@ schemes:
         FlowkitMac: all
     run:
       config: Debug
+  FlowkitMacStore:
+    build:
+      targets:
+        FlowkitMacStore: all
+    run:
+      config: Debug
+    archive:
+      config: Release
   FlowkitIOS:
     build:
       targets:

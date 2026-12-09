@@ -4,6 +4,12 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>Flowkit</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Flowkit 需要在局域网内监听代理端口，让手机等设备通过这台 Mac 抓包，并广播配对服务。</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_flowkit._tcp</string>
+	</array>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
 </dict>

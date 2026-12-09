@@ -1,8 +1,57 @@
 import AppKit
 import FlowCore
 import Foundation
+import Security
 import SwiftUI
 import UniformTypeIdentifiers
+
+enum AppUIMode: String, Codable, CaseIterable, Identifiable {
+    case assistant
+    case developer
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .assistant: return "AI 助手"
+        case .developer: return "高级抓包"
+        }
+    }
+}
+
+enum UpstreamMode: String, Codable, CaseIterable, Identifiable {
+    case auto
+    case http
+    case socks5
+    case direct
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .auto: return "自动共享电脑 VPN（推荐）"
+        case .http: return "手动 HTTP 上游代理"
+        case .socks5: return "手动 SOCKS5 上游代理"
+        case .direct: return "仅直连（不走上游代理）"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .auto: return "自动"
+        case .http: return "HTTP"
+        case .socks5: return "SOCKS5"
+        case .direct: return "直连"
+        }
+    }
+}
+
+enum VPNTestState: Equatable {
+    case idle
+    case testing
+    case reachable(egressIP: String?, latencyMs: Int)
+    case failed(String)
+}
 
 struct SettingsFile: Codable {
     var port: Int = 8899
@@ -15,6 +64,15 @@ struct SettingsFile: Codable {
     var autoSystemProxy: Bool = false
     var maxFlows: Int = 5000
     var onboarded: Bool = false
+    var pairedPhones: [String] = []
+    var upstreamMode: UpstreamMode = .auto
+    var upstreamHost: String = "127.0.0.1"
+    var upstreamPort: Int = 7890
+    var upstreamUsername: String = ""
+    var upstreamPassword: String = ""
+    var upstreamBypassLocal: Bool = true
+    var uiMode: AppUIMode = .assistant
+    var qxPolicyMapping: QXPolicyMapping = QXPolicyMapping()
 
     init() {}
 
@@ -30,6 +88,15 @@ struct SettingsFile: Codable {
         autoSystemProxy = try c.decodeIfPresent(Bool.self, forKey: .autoSystemProxy) ?? false
         maxFlows = try c.decodeIfPresent(Int.self, forKey: .maxFlows) ?? 5000
         onboarded = try c.decodeIfPresent(Bool.self, forKey: .onboarded) ?? false
+        pairedPhones = try c.decodeIfPresent([String].self, forKey: .pairedPhones) ?? []
+        upstreamMode = try c.decodeIfPresent(UpstreamMode.self, forKey: .upstreamMode) ?? .auto
+        upstreamHost = try c.decodeIfPresent(String.self, forKey: .upstreamHost) ?? "127.0.0.1"
+        upstreamPort = try c.decodeIfPresent(Int.self, forKey: .upstreamPort) ?? 7890
+        upstreamUsername = try c.decodeIfPresent(String.self, forKey: .upstreamUsername) ?? ""
+        upstreamPassword = try c.decodeIfPresent(String.self, forKey: .upstreamPassword) ?? ""
+        upstreamBypassLocal = try c.decodeIfPresent(Bool.self, forKey: .upstreamBypassLocal) ?? true
+        uiMode = try c.decodeIfPresent(AppUIMode.self, forKey: .uiMode) ?? .assistant
+        qxPolicyMapping = try c.decodeIfPresent(QXPolicyMapping.self, forKey: .qxPolicyMapping) ?? QXPolicyMapping()
     }
 }
 
@@ -125,11 +192,27 @@ final class AppModel: ObservableObject {
     @Published var systemProxy = false
     @Published var bypassText = ""
     @Published var statusMessage = "未启动"
+    /// A clear/delete that would also drop favorites or color marks, waiting for confirmation.
+    @Published var pendingDeletion: PendingDeletion?
     @Published var errorText: String?
     @Published var caTrustText = "启动一次后会生成证书。"
     @Published var caTrusted: Bool?
     @Published var caExists = false
     @Published var installingTrust = false
+    @Published var caTrustError: String?
+    @Published var phoneStatus = PhoneConnectionSnapshot()
+    private var savedPairedPhones: [String] = []
+
+    // Mac VPN / Upstream Proxy
+    @Published var upstreamMode: UpstreamMode = .auto
+    @Published var upstreamHost = "127.0.0.1"
+    @Published var upstreamPortText = "7890"
+    @Published var upstreamUsername = ""
+    @Published var upstreamPassword = ""
+    @Published var upstreamBypassLocal = true
+    @Published var detectedTUNInterfaces: [String] = []
+    @Published var detectedSystemUpstream: UpstreamProxy?
+    @Published var vpnTestState: VPNTestState = .idle
 
     // Preferences
     @Published var autoStart = false
@@ -140,6 +223,30 @@ final class AppModel: ObservableObject {
     // Sheets
     @Published var showPhone = false
     @Published var showOnboarding = false
+    @Published var onboardingStep = 0
+    @Published var dismissedBannerKey: String?
+
+    // Assistant Mode, Recordings, QX Bundles & MCP Bridge
+    @Published var uiMode: AppUIMode = .assistant {
+        didSet {
+            // App Store build: the AI assistant needs the MCP helper, so only the full capture view exists.
+            if Distribution.isAppStore && uiMode != .developer { uiMode = .developer; return }
+            save()
+        }
+    }
+    @Published var activeRecording: RecordingSession?
+    @Published var recordings: [RecordingSession] = []
+    @Published var qxBundles: [QXRuleBundle] = []
+    @Published var selectedBundleID: UUID?
+    @Published var qxPolicyMapping: QXPolicyMapping = QXPolicyMapping()
+    @Published var trialHitCounts: [UUID: Int] = [:]
+    @Published var lastExportResult: QXExportResult?
+    @Published var mcpBridgeRunning = false
+    @Published var mcpBridgePort = 0
+    @Published var showMCPSetup = false
+    /// App Store build: guided manual system-proxy setup (the sandbox cannot change it for the user).
+    @Published var showManualProxy = false
+    var mcpBridge: MCPBridgeServer?
 
     // Rules
     @Published var rules: [RewriteRule] = []
@@ -177,7 +284,18 @@ final class AppModel: ObservableObject {
     init() {
         relay.bind(self)
         load()
+        if Distribution.isAppStore { uiMode = .developer }
+        loadQXBundles()
         loadExistingAuthority()
+        if !demoMode && !Distribution.isAppStore {
+            startMCPBridge()
+        }
+        if Distribution.isAppStore {
+            // The user changes the proxy in System Settings; re-read it whenever they come back.
+            NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshManualProxyState() }
+            }
+        }
         if !demoMode && SystemProxy.hasSnapshot {
             statusMessage = "正在恢复上次的系统代理…"
             Task.detached {
@@ -197,11 +315,12 @@ final class AppModel: ObservableObject {
             statusMessage = "演示数据（未启动代理）"
             sessionName = "演示会话"
         } else {
+            refreshMacVPNEnvironment()
             if !onboarded { showOnboarding = true }
             if autoStart {
                 Task {
                     await start()
-                    if autoSystemProxy && running { setSystemProxy(true) }
+                    if autoSystemProxy && running { setSystemProxy(true, userInitiated: false) }
                 }
             }
         }
@@ -271,6 +390,7 @@ final class AppModel: ObservableObject {
         list.sort(using: sortOrder)
         visible = list
         domainTree = Self.buildTree(flows)
+        refreshAssistantMetrics()
     }
 
     private static func matches(_ flow: Flow, needle: String, scope: SearchScope) -> Bool {
@@ -351,8 +471,27 @@ final class AppModel: ObservableObject {
         var count = 0
         if caTrusted != true { count += 1 }
         if !running { count += 1 }
-        if running && !systemProxy { count += 1 }
+        if running && !systemProxy && !allowLAN { count += 1 }
         return count
+    }
+
+    var activeRuleCount: Int {
+        rules.filter(\.enabled).count
+    }
+
+    func openOnboarding(step: Int = 0) {
+        onboardingStep = max(0, min(3, step))
+        refreshTrust()
+        showOnboarding = true
+    }
+
+    /// Unified primary button: stops if running, otherwise starts proxy and enables system proxy.
+    func toggleQuickCapture() async {
+        if running {
+            await stop()
+        } else {
+            await quickStart()
+        }
     }
 
     func toggleRun() async {
@@ -381,6 +520,10 @@ final class AppModel: ObservableObject {
             let authority = try CertificateAuthority(directory: AppPaths.ca)
             self.authority = authority
             caExists = true
+            let tun = NetworkInspector.activeTUNInterfaces()
+            let detectedProxy = SystemProxy.detectExternalProxy(excludingPort: port)
+            detectedTUNInterfaces = tun
+            detectedSystemUpstream = detectedProxy
             let configuration = ProxyConfiguration(
                 host: allowLAN ? "0.0.0.0" : "127.0.0.1",
                 port: port,
@@ -388,15 +531,25 @@ final class AppModel: ObservableObject {
                 password: password,
                 requireLoopbackAuth: false,
                 advertiseBonjour: allowLAN,
-                breakpointTimeout: 120
+                breakpointTimeout: 120,
+                upstreamProxy: effectiveUpstreamProxy,
+                vpnSummary: vpnStatusSummary
             )
             let server = try await ProxyServer.start(
                 configuration: configuration,
                 authority: authority,
-                rules: rules,
-                bypassHosts: bypassHosts
+                rules: combinedProxyRules(),
+                bypassHosts: bypassHosts,
+                initialPairedAddresses: Set(savedPairedPhones),
+                onPhoneStatusChange: { [weak self] snapshot in
+                    Task { @MainActor [weak self] in
+                        self?.applyPhoneStatus(snapshot)
+                    }
+                }
             )
+            server.update(qxBundles: qxBundles, policyMapping: qxPolicyMapping)
             self.server = server
+            phoneStatus = server.phoneStatus
             listenerID = server.hub.addListener { [relay] envelope in
                 relay.emit(envelope)
             }
@@ -428,7 +581,20 @@ final class AppModel: ObservableObject {
         server = nil
         running = false
         editorToken = nil
+        phoneStatus = PhoneConnectionSnapshot(pairedAddresses: savedPairedPhones)
         await stopping?.stop()
+    }
+
+    private func applyPhoneStatus(_ snapshot: PhoneConnectionSnapshot) {
+        let hadTraffic = !phoneStatus.activeProxyPhones.isEmpty
+        phoneStatus = snapshot
+        if snapshot.pairedAddresses != savedPairedPhones {
+            savedPairedPhones = snapshot.pairedAddresses
+            save()
+        }
+        if !hadTraffic, let ip = snapshot.activeProxyPhones.first {
+            statusMessage = "已收到手机 (\(ip)) 的代理流量"
+        }
     }
 
     func restartIfRunning() async {
@@ -453,10 +619,52 @@ final class AppModel: ObservableObject {
 
     func rotatePassword() async {
         password = Self.randomPassword()
+        savedPairedPhones = []
+        phoneStatus = PhoneConnectionSnapshot()
         save()
         if running {
             await restartIfRunning()
         }
+    }
+
+    struct PendingDeletion: Identifiable {
+        let id = UUID()
+        /// `nil` means clear every record.
+        let ids: Set<UUID>?
+        let pinnedCount: Int
+        let markedCount: Int
+
+        var title: String { ids == nil ? "清空全部记录？" : "删除所选的 \(ids!.count) 条记录？" }
+        var actionTitle: String { ids == nil ? "清空" : "删除" }
+        var message: String {
+            var parts: [String] = []
+            if pinnedCount > 0 { parts.append("\(pinnedCount) 条收藏") }
+            if markedCount > 0 { parts.append("\(markedCount) 条颜色标记") }
+            return "其中 \(parts.joined(separator: "、"))也会一起清除，且无法恢复。"
+        }
+    }
+
+    /// Clears right away unless favorites or marks would be lost; then asks first.
+    func requestClear() {
+        let deletion = PendingDeletion(ids: nil, pinnedCount: pinned.count, markedCount: marks.count)
+        if deletion.pinnedCount + deletion.markedCount == 0 { clear() } else { pendingDeletion = deletion }
+    }
+
+    /// Deletes right away unless favorites or marks would be lost; then asks first.
+    func requestDelete(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        let deletion = PendingDeletion(
+            ids: ids,
+            pinnedCount: pinned.intersection(ids).count,
+            markedCount: ids.filter { marks[$0] != nil }.count
+        )
+        if deletion.pinnedCount + deletion.markedCount == 0 { delete(ids) } else { pendingDeletion = deletion }
+    }
+
+    func confirmPendingDeletion() {
+        guard let deletion = pendingDeletion else { return }
+        pendingDeletion = nil
+        if let ids = deletion.ids { delete(ids) } else { clear() }
     }
 
     func clear() {
@@ -487,8 +695,151 @@ final class AppModel: ObservableObject {
     }
 
     func pushRuntime() {
-        server?.update(rules: rules, bypassHosts: bypassHosts)
+        server?.update(rules: combinedProxyRules(), bypassHosts: bypassHosts)
+        server?.update(upstreamProxy: effectiveUpstreamProxy, vpnSummary: vpnStatusSummary)
+        server?.update(qxBundles: qxBundles, policyMapping: qxPolicyMapping)
         save()
+    }
+
+    // MARK: - Mac VPN / Upstream Proxy Sharing
+
+    var effectiveUpstreamProxy: UpstreamProxy? {
+        switch upstreamMode {
+        case .auto:
+            return detectedSystemUpstream
+        case .direct:
+            return nil
+        case .http, .socks5:
+            let host = upstreamHost.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !host.isEmpty, let port = Int(upstreamPortText.trimmingCharacters(in: .whitespacesAndNewlines)), (1...65535).contains(port) else {
+                return nil
+            }
+            return UpstreamProxy(
+                scheme: upstreamMode == .http ? .http : .socks5,
+                host: host,
+                port: port,
+                username: upstreamUsername,
+                password: upstreamPassword,
+                bypassLocal: upstreamBypassLocal
+            )
+        }
+    }
+
+    var vpnSharingActive: Bool {
+        upstreamMode != .direct && (effectiveUpstreamProxy != nil || !detectedTUNInterfaces.isEmpty)
+    }
+
+    var vpnStatusSummary: String {
+        switch upstreamMode {
+        case .direct:
+            return "直连模式（仅走本机路由）"
+        case .auto:
+            if let proxy = effectiveUpstreamProxy {
+                return "共享电脑代理 VPN (\(proxy.displayAddress))"
+            }
+            if let tun = detectedTUNInterfaces.first {
+                return "共享电脑 TUN VPN (\(tun))"
+            }
+            return "跟随电脑当前网络"
+        case .http, .socks5:
+            if let proxy = effectiveUpstreamProxy {
+                return "上游代理 \(proxy.displayAddress)"
+            }
+            return "上游代理地址未填完整"
+        }
+    }
+
+    var vpnCompactLabel: String {
+        switch upstreamMode {
+        case .direct:
+            return "直连出口"
+        case .auto:
+            if let proxy = effectiveUpstreamProxy {
+                return "共享 VPN · \(proxy.port)"
+            }
+            if !detectedTUNInterfaces.isEmpty {
+                return "共享电脑 VPN"
+            }
+            return "跟随电脑网络"
+        case .http, .socks5:
+            if let proxy = effectiveUpstreamProxy {
+                return "上游 \(proxy.scheme.title):\(proxy.port)"
+            }
+            return "上游未配置"
+        }
+    }
+
+    func refreshMacVPNEnvironment() {
+        guard !demoMode else { return }
+        let excludedPort = activePort
+        Task.detached {
+            let tun = NetworkInspector.activeTUNInterfaces()
+            let detected = SystemProxy.detectExternalProxy(excludingPort: excludedPort)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.detectedTUNInterfaces = tun
+                self.detectedSystemUpstream = detected
+                self.server?.update(upstreamProxy: self.effectiveUpstreamProxy, vpnSummary: self.vpnStatusSummary)
+            }
+        }
+    }
+
+    func applyUpstreamSettings() {
+        vpnTestState = .idle
+        server?.update(upstreamProxy: effectiveUpstreamProxy, vpnSummary: vpnStatusSummary)
+        save()
+        statusMessage = "出口已更新：\(vpnStatusSummary)"
+    }
+
+    func testVPNConnectivity() async {
+        guard running else {
+            vpnTestState = .failed("请先启动 Flowkit 抓包后再测试。")
+            return
+        }
+        vpnTestState = .testing
+        let port = activePort
+        let caDER = authority?.certificateDER
+        let result: VPNTestState = await Task.detached {
+            let config = URLSessionConfiguration.ephemeral
+            config.timeoutIntervalForRequest = 6
+            config.timeoutIntervalForResource = 6
+            config.connectionProxyDictionary = [
+                kCFNetworkProxiesHTTPEnable as String: 1,
+                kCFNetworkProxiesHTTPProxy as String: "127.0.0.1",
+                kCFNetworkProxiesHTTPPort as String: port,
+                kCFNetworkProxiesHTTPSEnable as String: 1,
+                kCFNetworkProxiesHTTPSProxy as String: "127.0.0.1",
+                kCFNetworkProxiesHTTPSPort as String: port,
+            ]
+            let delegate = LocalCATrustDelegate(caDER: caDER)
+            let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+            defer { session.finishTasksAndInvalidate() }
+
+            let started = Date()
+            do {
+                guard let checkURL = URL(string: "https://www.google.com/generate_204") else {
+                    return .failed("检测地址无效")
+                }
+                let (_, response) = try await session.data(from: checkURL)
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                let ms = max(1, Int(Date().timeIntervalSince(started) * 1000))
+                guard (200..<400).contains(code) else {
+                    return .failed("外网返回状态码 \(code)，请检查电脑 VPN 是否已开启。")
+                }
+                var ipText: String?
+                if let ipURL = URL(string: "https://api.ipify.org"),
+                   let (ipData, ipResp) = try? await session.data(from: ipURL),
+                   (ipResp as? HTTPURLResponse)?.statusCode == 200,
+                   let raw = String(data: ipData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !raw.isEmpty {
+                    ipText = raw
+                }
+                return .reachable(egressIP: ipText, latencyMs: ms)
+            } catch {
+                return .failed("无法通过 Flowkit 连通外网：\(error.localizedDescription)")
+            }
+        }.value
+        vpnTestState = result
     }
 
     func setAllowLAN(_ enabled: Bool) async {
@@ -502,7 +853,14 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func setSystemProxy(_ enabled: Bool) {
+    /// App Store build: reflect whether the system proxy (set by hand) points at the running proxy.
+    func refreshManualProxyState() {
+        guard Distribution.isAppStore, !demoMode else { return }
+        systemProxy = running && SystemProxy.pointsToLocal(port: activePort)
+    }
+
+    /// `userInitiated: false` (e.g. auto-start at launch) never opens the manual-setup guide.
+    func setSystemProxy(_ enabled: Bool, userInitiated: Bool = true) {
         guard !demoMode else {
             errorText = "演示模式不会修改系统代理。"
             return
@@ -513,6 +871,11 @@ final class AppModel: ObservableObject {
         }
         guard !enabled || running else {
             errorText = "请先开始抓包，再打开系统代理。"
+            return
+        }
+        if Distribution.isAppStore {
+            refreshManualProxyState()
+            if userInitiated && enabled != systemProxy { showManualProxy = true }
             return
         }
         let port = activePort
@@ -527,6 +890,7 @@ final class AppModel: ObservableObject {
                 await MainActor.run {
                     self.systemProxy = enabled
                     self.statusMessage = enabled ? "系统代理已指向 127.0.0.1:\(port)" : "已恢复原来的系统代理"
+                    self.refreshMacVPNEnvironment()
                 }
             } catch {
                 await MainActor.run {
@@ -540,6 +904,7 @@ final class AppModel: ObservableObject {
     /// One-click capture: start the proxy and point the system at it.
     func quickStart() async {
         if !running { await start() }
+        refreshManualProxyState()
         if running && !systemProxy { setSystemProxy(true) }
     }
 
@@ -618,9 +983,21 @@ final class AppModel: ObservableObject {
             caTrusted = nil
             return
         }
-        let result = Shell.run("/usr/bin/security", ["verify-cert", "-c", path])
-        if result.status == 0 {
+        #if APP_STORE
+        // The sandbox cannot run `security`; evaluate the root against the user's trust settings instead.
+        _ = path
+        let trusted: Bool = {
+            guard let der = authority?.certificateDER, let cert = SecCertificateCreateWithData(nil, der as CFData) else { return false }
+            var trust: SecTrust?
+            guard SecTrustCreateWithCertificates(cert, SecPolicyCreateBasicX509(), &trust) == errSecSuccess, let trust else { return false }
+            return SecTrustEvaluateWithError(trust, nil)
+        }()
+        #else
+        let trusted = Shell.run("/usr/bin/security", ["verify-cert", "-c", path]).status == 0
+        #endif
+        if trusted {
             caTrusted = true
+            caTrustError = nil
             caTrustText = "系统已信任 Flowkit CA，可以解密 HTTPS。"
         } else {
             caTrusted = false
@@ -628,30 +1005,29 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Adds the CA to the System keychain as a trusted root. macOS asks for an administrator password.
+    /// Adds the CA to the login keychain and marks it Always Trust in User Trust Settings
+    /// via native Security.framework (triggers macOS Touch ID / password sheet directly in GUI session).
     func installTrust() {
         guard !demoMode else {
-            errorText = "演示模式不会修改钥匙串。"
+            caTrustError = "演示模式不会修改钥匙串。"
             return
         }
         if certificateURL == nil { prepareCertificate() }
-        guard let path = certificateURL?.path else { return }
+        guard let der = authority?.certificateDER, let path = certificateURL?.path else { return }
         installingTrust = true
-        let source = TrustInstaller.appleScript(certificatePath: path)
+        caTrustError = nil
         Task.detached {
-            var error: NSDictionary?
-            let script = NSAppleScript(source: source)
-            script?.executeAndReturnError(&error)
-            let message = error?[NSAppleScript.errorMessage] as? String
+            let outcome = TrustInstaller.installAndTrust(derData: der, certificatePath: path)
             await MainActor.run {
                 self.installingTrust = false
                 self.refreshTrust()
-                if let message, self.caTrusted != true {
-                    if !message.contains("-128") && !message.lowercased().contains("cancel") {
-                        self.errorText = "没有完成信任：\(message)\n也可以点「打开证书」，在钥匙串里把 Flowkit CA 设为始终信任。"
-                    }
-                } else if self.caTrusted == true {
-                    self.statusMessage = "证书已信任"
+                if self.caTrusted == true {
+                    self.caTrustError = nil
+                    self.statusMessage = "Flowkit CA 证书已信任"
+                } else if let message = outcome.errorMessage {
+                    self.caTrustError = message
+                } else if !outcome.cancelled {
+                    self.caTrustError = "系统尚未生效，请点「打开证书」在钥匙串里将 Flowkit CA 设为「始终信任」，再点「重新检查」。"
                 }
             }
         }
@@ -865,6 +1241,12 @@ final class AppModel: ObservableObject {
     }
 
     private func restoreSystemProxy() async {
+        if Distribution.isAppStore {
+            // Flowkit stopped but the system may still send traffic to it: walk the user through turning it off.
+            systemProxy = false
+            if SystemProxy.pointsToAnyLocal() { showManualProxy = true }
+            return
+        }
         await withCheckedContinuation { continuation in
             Task.detached {
                 try? SystemProxy.restore()
@@ -888,6 +1270,16 @@ final class AppModel: ObservableObject {
         autoSystemProxy = file.autoSystemProxy
         maxFlows = max(200, file.maxFlows)
         onboarded = file.onboarded
+        savedPairedPhones = file.pairedPhones
+        phoneStatus = PhoneConnectionSnapshot(pairedAddresses: file.pairedPhones)
+        upstreamMode = file.upstreamMode
+        upstreamHost = file.upstreamHost.isEmpty ? "127.0.0.1" : file.upstreamHost
+        upstreamPortText = String(file.upstreamPort == 0 ? 7890 : file.upstreamPort)
+        upstreamUsername = file.upstreamUsername
+        upstreamPassword = file.upstreamPassword
+        upstreamBypassLocal = file.upstreamBypassLocal
+        uiMode = file.uiMode
+        qxPolicyMapping = file.qxPolicyMapping
     }
 
     func save() {
@@ -903,6 +1295,15 @@ final class AppModel: ObservableObject {
         file.autoSystemProxy = autoSystemProxy
         file.maxFlows = maxFlows
         file.onboarded = onboarded
+        file.pairedPhones = savedPairedPhones
+        file.upstreamMode = upstreamMode
+        file.upstreamHost = upstreamHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        file.upstreamPort = Int(upstreamPortText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 7890
+        file.upstreamUsername = upstreamUsername
+        file.upstreamPassword = upstreamPassword
+        file.upstreamBypassLocal = upstreamBypassLocal
+        file.uiMode = uiMode
+        file.qxPolicyMapping = qxPolicyMapping
         guard let data = try? JSONEncoder.pretty.encode(file) else { return }
         try? FileManager.default.createDirectory(at: AppPaths.root, withIntermediateDirectories: true)
         try? data.write(to: AppPaths.settings, options: .atomic)
@@ -952,6 +1353,7 @@ enum AppPaths {
     }
 
     static var settings: URL { root.appendingPathComponent("settings.json") }
+    static var qxBundles: URL { root.appendingPathComponent("qx-bundles.json") }
     static var ca: URL { root.appendingPathComponent("CA", isDirectory: true) }
     static var mapLocal: URL {
         let url = root.appendingPathComponent("MapLocal", isDirectory: true)
@@ -969,11 +1371,89 @@ extension JSONEncoder {
 }
 
 enum TrustInstaller {
-    /// AppleScript that trusts the CA in the System keychain; macOS shows its own admin prompt.
-    static func appleScript(certificatePath: String) -> String {
-        let quoted = "'" + certificatePath.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        let command = "/usr/bin/security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain \(quoted)"
-        let escaped = command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        return "do shell script \"\(escaped)\" with administrator privileges with prompt \"Flowkit 要把自己的根证书设为受信任，用于解密 HTTPS。\""
+    struct Outcome: Sendable {
+        var succeeded: Bool
+        var cancelled: Bool
+        var errorMessage: String?
+    }
+
+    /// Installs Flowkit CA into the current user's login keychain and marks it Always Trust in
+    /// User Trust Settings (`SecTrustSettingsDomain.user`), triggering the native macOS Touch ID / password sheet.
+    /// Avoids `NSAppleScript` root shells which fail to write trust settings on modern macOS (Sonoma/Sequoia/Tahoe).
+    static func installAndTrust(derData: Data, certificatePath: String) -> Outcome {
+        guard let cert = SecCertificateCreateWithData(nil, derData as CFData) else {
+            return Outcome(succeeded: false, cancelled: false, errorMessage: "无法解析 Flowkit CA 证书文件。")
+        }
+
+        // 1. Add to current user's login keychain (ignore duplicate if already installed).
+        let addQuery: [String: Any] = [
+            kSecClass as String: kSecClassCertificate,
+            kSecValueRef as String: cert,
+        ]
+        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+        if addStatus != errSecSuccess && addStatus != errSecDuplicateItem {
+            // Non-fatal: cert may already live in System.keychain; still proceed to trust settings.
+            _ = addStatus
+        }
+
+        // 2. Write Always Trust (nil = trust root for all policies) to User Trust Settings.
+        let trustStatus = SecTrustSettingsSetTrustSettings(cert, .user, nil)
+        if trustStatus == errSecSuccess {
+            return Outcome(succeeded: true, cancelled: false, errorMessage: nil)
+        }
+        if trustStatus == errSecUserCanceled {
+            return Outcome(succeeded: false, cancelled: true, errorMessage: nil)
+        }
+
+        #if APP_STORE
+        // 3. The sandbox cannot run `security`; hand over to Keychain Access instead.
+        _ = certificatePath
+        let reason = (SecCopyErrorMessageString(trustStatus, nil) as String?) ?? "OSStatus \(trustStatus)"
+        return Outcome(
+            succeeded: false,
+            cancelled: false,
+            errorMessage: "没能自动信任（\(reason)）。请点「打开证书」，在钥匙串访问里双击 Flowkit CA → 信任 → 设为「始终信任」，再点「重新检查」。"
+        )
+        #else
+        // 3. Fallback: invoke `security add-trusted-cert` directly inside the user's GUI session (no root AppleScript).
+        let fallback = Shell.run("/usr/bin/security", ["add-trusted-cert", "-r", "trustRoot", certificatePath])
+        if fallback.status == 0 {
+            return Outcome(succeeded: true, cancelled: false, errorMessage: nil)
+        }
+        let reason = (SecCopyErrorMessageString(trustStatus, nil) as String?) ?? "OSStatus \(trustStatus)"
+        let extra = fallback.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        let detail = extra.isEmpty ? reason : "\(reason)（\(extra)）"
+        return Outcome(succeeded: false, cancelled: false, errorMessage: "写入信任设置失败：\(detail)")
+        #endif
+    }
+}
+
+private final class LocalCATrustDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
+    private let caCert: SecCertificate?
+
+    init(caDER: Data?) {
+        self.caCert = caDER.flatMap { SecCertificateCreateWithData(nil, $0 as CFData) }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        if let caCert {
+            SecTrustSetAnchorCertificates(trust, [caCert] as CFArray)
+            SecTrustSetAnchorCertificatesOnly(trust, false)
+            var error: CFError?
+            if SecTrustEvaluateWithError(trust, &error) {
+                completionHandler(.useCredential, URLCredential(trust: trust))
+                return
+            }
+        }
+        completionHandler(.performDefaultHandling, nil)
     }
 }

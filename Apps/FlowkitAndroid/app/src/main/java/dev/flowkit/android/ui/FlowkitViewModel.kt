@@ -31,6 +31,8 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
     var portText by mutableStateOf("8899")
     var password by mutableStateOf("")
     var status by mutableStateOf("正在寻找 Mac…")
+    /** Why the last pairing or connection failed; shown as a banner like iOS `connectError`. */
+    var connectError by mutableStateOf<String?>(null)
         private set
     var connected by mutableStateOf(false)
         private set
@@ -62,6 +64,8 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
         private set
     /** Set after the CA was saved to Downloads and the user must finish in Settings. */
     var certNeedsSettings by mutableStateOf(false)
+    var showOnboarding by mutableStateOf(false)
+    var onboardingStep by mutableStateOf(0)
 
     private val prefs = application.getSharedPreferences("flowkit", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
@@ -100,8 +104,21 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
             connected = true
             status = "演示数据"
         } else {
+            if (!prefs.getBoolean("onboarded", false)) {
+                showOnboarding = true
+            }
             browser.start()
         }
+    }
+
+    fun openOnboarding(step: Int = 0) {
+        onboardingStep = step.coerceIn(0, 2)
+        showOnboarding = true
+    }
+
+    fun finishOnboarding() {
+        prefs.edit().putBoolean("onboarded", true).apply()
+        showOnboarding = false
     }
 
     val captureTarget: String? get() = CaptureStatus.target
@@ -115,6 +132,7 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
         portText = link.port.toString()
         password = link.token
         pairing = true
+        connectError = null
         status = "正在和 ${link.host}:${link.port} 配对…"
         Thread({
             val result = MacApi.pair(link.host, link.port, link.token)
@@ -126,9 +144,14 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
                         connect()
                         captureRequested = CaptureStatus.supported
                     }
-                    MacApi.PairResult.Rejected -> status = "配对口令不对或已经换过，请在 Mac 上重新扫码。"
-                    is MacApi.PairResult.Unreachable ->
-                        status = "连不上 ${link.host}:${link.port}。确认手机和 Mac 在同一个 Wi-Fi，且 Mac 正在抓包。"
+                    MacApi.PairResult.Rejected -> {
+                        status = "配对失败"
+                        connectError = "配对口令不对或已经换过，请在 Mac 上重新扫码。"
+                    }
+                    is MacApi.PairResult.Unreachable -> {
+                        status = "配对失败"
+                        connectError = "连不上 ${link.host}:${link.port}。确认手机和 Mac 在同一个 Wi-Fi，且 Mac 正在抓包。"
+                    }
                 }
             }
         }, "flowkit-pair").start()
@@ -208,6 +231,7 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
     }
 
     fun use(found: DiscoveredMac) {
+        connectError = null
         host = found.host
         portText = found.port.toString()
     }
@@ -226,11 +250,11 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
         val host = host.trim()
         val port = portText.trim().toIntOrNull()
         if (host.isEmpty() || port == null || port !in 1..65535) {
-            status = "填写 Mac 的 IP 和端口。"
+            connectError = "请填写 Mac 的 IP 和端口，或直接扫码连接。"
             return
         }
         if (password.isEmpty()) {
-            status = "填写 Mac 上显示的密码。"
+            connectError = "请填写 Mac 上显示的配对密码，或直接扫码免填密码。"
             return
         }
         prefs.edit()
@@ -239,6 +263,7 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
             .putString("password", password)
             .apply()
         disconnect(quiet = true)
+        connectError = null
         status = "正在连接 $host:$port"
         connecting = true
         lateinit var created: LiveSocket
@@ -260,11 +285,12 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
                     // Without the Mac the phone's proxied requests would fail, so stop capturing.
                     val wasCapturing = CaptureStatus.target != null
                     stopCapture()
-                    status = if (wasCapturing && failure != null) "与 Mac 的连接断开，已停止抓这台手机的流量。" else when (failure) {
-                        null -> "已断开"
+                    status = if (failure == null) "已断开" else "连接失败"
+                    connectError = if (wasCapturing && failure != null) "与 Mac 的连接断开，已停止抓这台手机的流量。" else when (failure) {
+                        null -> null
                         LiveSocket.Failure.UNREACHABLE -> "连不上 $host:$port。确认手机和 Mac 在同一个 Wi-Fi，且 Mac 已允许手机连接。"
-                        LiveSocket.Failure.UNAUTHORIZED -> "Mac 拒绝了连接，请核对密码。"
-                        else -> "连接断开。请核对 IP、端口和 Mac 上的密码。"
+                        LiveSocket.Failure.UNAUTHORIZED -> "Mac 拒绝了连接，请核对配对密码。"
+                        else -> "连接断开。请核对 IP、端口和 Mac 上的配对密码。"
                     }
                 }
             }

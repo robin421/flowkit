@@ -2,8 +2,29 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>CFBundleDisplayName</key>
 	<string>Flowkit</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>dev.flowkit.pair</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>flowkit</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>quantumult-x</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Flowkit 需要使用相机扫描 Mac 上的配对二维码，一键连接抓包。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Flowkit 需要发现同一 Wi-Fi 上的 Mac，并同步抓包会话。</string>
 	<key>NSBonjourServices</key>
@@ -14,6 +35,14 @@
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>flowkit.probe</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
 	</dict>
 	<key>UILaunchScreen</key>
 	<dict/>

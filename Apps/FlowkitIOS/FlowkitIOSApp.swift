@@ -8,6 +8,9 @@ struct FlowkitIOSApp: App {
         WindowGroup {
             IOSRootView()
                 .environmentObject(model)
+                .onOpenURL { url in
+                    model.handlePairURL(url)
+                }
         }
     }
 }

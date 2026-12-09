@@ -31,11 +31,12 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.flowkit.android.core.PairLink
 import dev.flowkit.android.ui.ConnectScreen
-import dev.flowkit.android.ui.ScanScreen
 import dev.flowkit.android.ui.FlowkitTheme
 import dev.flowkit.android.ui.FlowkitViewModel
 import dev.flowkit.android.ui.InspectorScreen
 import dev.flowkit.android.ui.NoSelection
+import dev.flowkit.android.ui.OnboardingDialog
+import dev.flowkit.android.ui.ScanScreen
 import dev.flowkit.android.ui.SessionScreen
 
 class MainActivity : ComponentActivity() {
@@ -93,6 +94,9 @@ fun FlowkitApp(model: FlowkitViewModel) {
         model.captureRequested = false
         val consent = VpnService.prepare(context)
         if (consent == null) model.startCapture() else vpnConsent.launch(consent)
+    }
+    if (model.showOnboarding) {
+        OnboardingDialog(model)
     }
     if (model.scanning) {
         ScanScreen(onLink = model::pair, onClose = { model.scanning = false })

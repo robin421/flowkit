@@ -22,12 +22,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.AltRoute
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.PauseCircle
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -81,7 +81,10 @@ private val timeFormat = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId
 @Composable
 fun InspectorScreen(model: FlowkitViewModel, flow: Flow, onBack: (() -> Unit)?) {
     val context = LocalContext.current
-    var section by rememberSaveable(flow.id) { mutableIntStateOf(0) }
+    var section by rememberSaveable(flow.id) {
+        val hasResponseBody = (flow.responseFinal ?: flow.responseOriginal)?.body?.isNotEmpty() == true
+        mutableIntStateOf(if (hasResponseBody) 2 else 0)
+    }
     var showOriginal by rememberSaveable(flow.id) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var codeDialog by remember { mutableStateOf(false) }
@@ -98,7 +101,7 @@ fun InspectorScreen(model: FlowkitViewModel, flow: Flow, onBack: (() -> Unit)?) 
                 },
                 actions = {
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.Share, "更多") }
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "更多") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("复制 URL") }, onClick = {
                                 menu = false
@@ -268,11 +271,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.message(flow: Flow, r
         }
         return
     }
-    table("头部", Inspect.headers(message))
-    if (!response) table("URL 参数", Inspect.query(flow.path))
-    table("Cookie", if (response) Inspect.responseCookies(message) else Inspect.requestCookies(message))
-    if (!response) table("表单", Inspect.form(message))
+    // Show formatted body first so users immediately inspect JSON/image payloads without scrolling past headers.
     body(message)
+    if (!response) table("URL 参数", Inspect.query(flow.path))
+    if (!response) table("表单", Inspect.form(message))
+    table("头部", Inspect.headers(message))
+    table("Cookie", if (response) Inspect.responseCookies(message) else Inspect.requestCookies(message))
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.table(title: String, rows: List<KeyValue>) {

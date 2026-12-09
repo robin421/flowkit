@@ -4,12 +4,33 @@ import UIKit
 
 struct IOSRootView: View {
     @EnvironmentObject private var model: IOSModel
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if model.connected {
-            SessionView()
-        } else {
-            ConnectView()
+        Group {
+            if model.connected {
+                SessionView()
+            } else {
+                ConnectView()
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let toast = model.toast {
+                Label(toast, systemImage: "checkmark.circle.fill")
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+                    .padding(.bottom, 24)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    .allowsHitTesting(false)
+            }
+        }
+        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.25), value: model.toast)
+        .onChange(of: scenePhase) { _, phase in
+            model.handleScenePhase(phase)
         }
     }
 }
@@ -18,98 +39,205 @@ struct IOSRootView: View {
 
 struct ConnectView: View {
     @EnvironmentObject private var model: IOSModel
+    @State private var showManualForm = false
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    HStack(spacing: 14) {
-                        Image("AppLogo")
-                            .resizable()
-                            .frame(width: 52, height: 52)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("连接 Mac 上的 Flowkit").font(.headline)
-                            Text(model.status).font(.footnote).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(spacing: 18) {
+                    // Single Ultra-Clear Hero Action Card: Scan Mac QR Code
+                    VStack(spacing: 16) {
+                        IOSAppIconSquare(symbol: "qrcode.viewfinder", color: IOSColors.teal, size: 54)
+                        VStack(spacing: 6) {
+                            Text("扫一下，秒连 Mac 抓包")
+                                .font(.title3.bold())
+                            Text("在 Mac 版 Flowkit 顶栏点「手机」，对准二维码扫一下即可自动配对连接，不用手动抄密码。")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
                         }
+
+                        Button {
+                            model.scanning = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                if model.pairing || model.connecting {
+                                    ProgressView().tint(.white)
+                                    Text(model.pairing ? "正在配对 Mac…" : "正在连接…")
+                                } else {
+                                    Image(systemName: "qrcode.viewfinder")
+                                    Text("扫描 Mac 二维码连接")
+                                }
+                            }
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.roundedRectangle(radius: 14))
+                        .disabled(model.pairing || model.connecting)
                     }
-                    .padding(.vertical, 4)
-                }
-                if !model.discovered.isEmpty {
-                    Section("附近的 Mac") {
-                        ForEach(model.discovered) { item in
-                            Button {
-                                model.use(item)
-                                if !model.password.isEmpty { model.connect() }
-                            } label: {
-                                HStack {
-                                    Image(systemName: "desktopcomputer")
-                                        .foregroundStyle(.tint)
-                                    VStack(alignment: .leading) {
-                                        Text(item.name).foregroundStyle(.primary)
-                                        Text("\(item.host):\(item.port)")
-                                            .font(.caption.monospaced())
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
+                    .background(IOSColors.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                    // Clear inline error banner when connection fails (hidden while actively connecting)
+                    if let error = model.connectError, !model.connecting && !model.pairing {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(IOSColors.orange)
+                                .padding(.top, 2)
+                            Text(error)
+                                .font(.footnote)
+                                .foregroundStyle(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(14)
+                        .background(IOSColors.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+
+                    // Nearby Macs Auto-Discovery
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("附近的 Mac")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 8)
+
+                        VStack(spacing: 0) {
+                            if model.discovered.isEmpty {
+                                HStack(spacing: 12) {
+                                    IOSAppIconSquare(symbol: "desktopcomputer", color: IOSColors.gray, size: 30)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(model.status)
+                                            .font(.subheadline.weight(.medium))
+                                        Text("确认手机与 Mac 连在同一 Wi-Fi，且 Mac 已打开「允许手机连接」")
+                                            .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    if model.host == item.host {
-                                        Image(systemName: "checkmark").foregroundStyle(.tint)
+                                    ProgressView().controlSize(.small)
+                                }
+                                .padding(14)
+                            } else {
+                                ForEach(Array(model.discovered.enumerated()), id: \.element.id) { idx, item in
+                                    if idx > 0 { Divider().padding(.leading, 56) }
+                                    Button {
+                                        model.use(item)
+                                        if !model.password.isEmpty {
+                                            model.connect()
+                                        } else {
+                                            withAnimation { showManualForm = true }
+                                        }
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            IOSAppIconSquare(symbol: "desktopcomputer", color: IOSColors.green, size: 30)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(item.name)
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(.primary)
+                                                Text("\(item.host):\(item.port)")
+                                                    .font(.caption.monospaced())
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            Spacer()
+                                            Text(model.password.isEmpty ? "填密码" : "直连")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(IOSColors.blue)
+                                            Image(systemName: "chevron.right")
+                                                .font(.caption2.weight(.semibold))
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                        .padding(14)
                                     }
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
+                        .background(IOSColors.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
-                }
-                Section {
-                    LabeledContent("IP") {
-                        TextField("192.168.1.10", text: $model.host)
-                            .multilineTextAlignment(.trailing)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.numbersAndPunctuation)
-                    }
-                    LabeledContent("端口") {
-                        TextField("8899", text: $model.portText)
-                            .multilineTextAlignment(.trailing)
-                            .keyboardType(.numberPad)
-                    }
-                    LabeledContent("密码") {
-                        SecureField("Mac 上显示的密码", text: $model.password)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    Button {
-                        model.connect()
-                    } label: {
-                        Text("连接").frame(maxWidth: .infinity).fontWeight(.semibold)
-                    }
-                } header: {
-                    Text("连接信息")
-                } footer: {
-                    Text("在 Mac 的 Flowkit 里点「手机」，打开「允许手机连接」后能看到这些信息。")
-                }
-                Section("第一次使用") {
-                    step(1, "手机和 Mac 连同一个 Wi-Fi，在 无线局域网 → 当前网络 ⓘ → 配置代理 里填 Mac 的地址、端口、用户名和密码。")
-                    step(2, "用相机扫 Mac 上的二维码，或在 Safari 打开下面的证书页，安装描述文件。")
-                    step(3, "设置 → 通用 → 关于本机 → 证书信任设置，打开 Flowkit CA。")
-                    if !model.certURL.isEmpty, let url = URL(string: model.certURL) {
-                        Link(destination: url) {
-                            Label(model.certURL, systemImage: "lock.shield")
-                                .font(.footnote.monospaced())
+
+                    // Quiet Collapsible Manual Input
+                    VStack(spacing: 0) {
+                        Button {
+                            withAnimation(.snappy(duration: 0.2)) { showManualForm.toggle() }
+                        } label: {
+                            HStack(spacing: 12) {
+                                IOSAppIconSquare(symbol: "keyboard", color: IOSColors.gray, size: 26)
+                                Text("手动输入 IP、端口与密码")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Image(systemName: showManualForm ? "chevron.up" : "chevron.down")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(14)
                         }
+                        .buttonStyle(.plain)
+
+                        if showManualForm {
+                            Divider().padding(.leading, 52)
+                            VStack(spacing: 12) {
+                                HStack {
+                                    Text("IP 地址").font(.subheadline).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                                    TextField("192.168.1.10", text: $model.host)
+                                        .textInputAutocapitalization(.never)
+                                        .autocorrectionDisabled()
+                                        .keyboardType(.numbersAndPunctuation)
+                                        .font(.subheadline.monospaced())
+                                }
+                                Divider()
+                                HStack {
+                                    Text("端口").font(.subheadline).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                                    TextField("8899", text: $model.portText)
+                                        .keyboardType(.numberPad)
+                                        .font(.subheadline.monospaced())
+                                }
+                                Divider()
+                                HStack {
+                                    Text("配对密码").font(.subheadline).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                                    SecureField("Mac 上显示的密码", text: $model.password)
+                                        .font(.subheadline)
+                                }
+                                Button {
+                                    model.connect()
+                                } label: {
+                                    Text("连接 Mac")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .buttonBorderShape(.roundedRectangle(radius: 12))
+                                .padding(.top, 4)
+                            }
+                            .padding(14)
+                        }
+                    }
+                    .background(IOSColors.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .padding(16)
+            }
+            .background(IOSColors.canvas)
+            .navigationTitle("Flowkit")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        model.openOnboarding(step: 0)
+                    } label: {
+                        Label("配置向导", systemImage: "questionmark.circle")
                     }
                 }
             }
-            .navigationTitle("Flowkit")
-        }
-    }
-
-    private func step(_ index: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("\(index)")
-                .font(.caption.weight(.bold))
-                .frame(width: 20, height: 20)
-                .background(Color.accentColor.opacity(0.15), in: Circle())
-            Text(text).font(.footnote)
+            .sheet(isPresented: $model.showOnboarding) {
+                IOSOnboardingSheet()
+            }
+            .sheet(isPresented: $model.scanning) {
+                IOSScanSheet { code in
+                    model.handleScannedCode(code)
+                }
+            }
         }
     }
 }
@@ -118,36 +246,52 @@ struct ConnectView: View {
 
 struct SessionView: View {
     @EnvironmentObject private var model: IOSModel
+    /// Clearing would also drop favorites, so it asks first.
+    @State private var confirmClear = false
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $model.selectedID) {
-                Section {
-                    ForEach(model.filtered) { flow in
-                        FlowRow(flow: flow, pinned: model.pinned.contains(flow.id))
-                            .tag(flow.id)
-                            .swipeActions(edge: .leading) {
-                                Button {
-                                    model.togglePin(flow.id)
-                                } label: {
-                                    Label("收藏", systemImage: model.pinned.contains(flow.id) ? "star.slash" : "star")
+            VStack(spacing: 0) {
+                if !model.demoMode {
+                    ProxyStatusStrip()
+                }
+                List(selection: $model.selectedID) {
+                    Section {
+                        ForEach(model.filtered) { flow in
+                            FlowRow(flow: flow, pinned: model.pinned.contains(flow.id))
+                                .tag(flow.id)
+                                .swipeActions(edge: .leading) {
+                                    Button {
+                                        model.togglePin(flow.id)
+                                    } label: {
+                                        Label("收藏", systemImage: model.pinned.contains(flow.id) ? "star.slash" : "star")
+                                    }
+                                    .tint(IOSColors.orange)
                                 }
-                                .tint(.yellow)
-                            }
-                            .contextMenu {
-                                Button("复制 URL") { UIPasteboard.general.string = flow.urlString }
-                                Button("复制为 cURL") { UIPasteboard.general.string = CodeExport.render(.curl, flow: flow) }
-                                Button(model.pinned.contains(flow.id) ? "取消收藏" : "收藏") { model.togglePin(flow.id) }
-                            }
+                                .contextMenu {
+                                    Button("复制 URL") { model.copy(flow.urlString) }
+                                    Button("复制为 cURL") { model.copy(CodeExport.render(.curl, flow: flow), note: "已复制为 cURL") }
+                                    Button(model.pinned.contains(flow.id) ? "取消收藏" : "收藏") { model.togglePin(flow.id) }
+                                }
+                        }
+                    } header: {
+                        KindChips()
+                            .textCase(nil)
+                            .listRowInsets(EdgeInsets())
                     }
-                } header: {
-                    KindChips()
-                        .textCase(nil)
-                        .listRowInsets(EdgeInsets())
+                }
+                .listStyle(.plain)
+                .overlay {
+                    if model.filtered.isEmpty {
+                        ContentUnavailableView(
+                            model.flows.isEmpty ? "等待流量…" : "没有符合条件的记录",
+                            systemImage: model.flows.isEmpty ? "antenna.radiowaves.left.and.right" : "magnifyingglass",
+                            description: Text(model.flows.isEmpty ? "在手机上打开网页或 App，经过 Mac 的请求会实时出现在这里。" : "换个分类或清除搜索。")
+                        )
+                    }
                 }
             }
-            .listStyle(.plain)
-            .navigationTitle("会话")
+            .navigationTitle("网络活动")
             .searchable(text: $model.search, prompt: "搜索 URL、状态码")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -155,26 +299,40 @@ struct SessionView: View {
                         Toggle("只看收藏", isOn: $model.onlyPinned)
                         Toggle("只看错误", isOn: $model.onlyErrors)
                         Divider()
-                        Button("清空本机列表", role: .destructive) { model.clearLocal() }
+                        Button("清空本机列表", role: .destructive) {
+                            if model.pinned.isEmpty { model.clearLocal() } else { confirmClear = true }
+                        }
                         if let data = try? HAR.export(flows: model.filtered), !model.filtered.isEmpty {
                             ShareLink(item: HARFile(data: data), preview: SharePreview("flowkit.har"))
                         }
                     } label: {
                         Image(systemName: model.onlyPinned || model.onlyErrors ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                     }
+                    .accessibilityLabel("筛选")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("断开") { model.disconnect() }
+                    HStack(spacing: 12) {
+                        Button {
+                            model.showQXBundlesSheet = true
+                            Task { await model.refreshRemoteQXBundles() }
+                        } label: {
+                            Label("QX 规则", systemImage: "square.and.arrow.down.on.square")
+                        }
+                        Button("断开") { model.disconnect() }
+                    }
                 }
             }
-            .overlay {
-                if model.filtered.isEmpty {
-                    ContentUnavailableView(
-                        model.flows.isEmpty ? "等待流量…" : "没有符合条件的记录",
-                        systemImage: "antenna.radiowaves.left.and.right",
-                        description: Text(model.flows.isEmpty ? "在手机上打开网页或 App，经过 Mac 的请求会实时出现在这里。" : "换个分类或清除搜索。")
-                    )
-                }
+            .confirmationDialog("清空本机列表？", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("清空", role: .destructive) { model.clearLocal() }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("其中 \(model.pinned.count) 条收藏也会一起清除。只清空手机上的列表，Mac 上的记录不受影响。")
+            }
+            .sheet(isPresented: $model.showSetupSheet) {
+                PhoneSetupSheet()
+            }
+            .sheet(isPresented: $model.showQXBundlesSheet) {
+                IOSQXImportSheet()
             }
         } detail: {
             if let flow = model.selected {
@@ -186,6 +344,494 @@ struct SessionView: View {
     }
 }
 
+private struct IOSQXImportSheet: View {
+    @EnvironmentObject private var model: IOSModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 14) {
+                    if model.loadingQXBundles && model.remoteQXBundles.isEmpty {
+                        ProgressView("正在同步 Mac 规则箱…")
+                            .padding(.top, 40)
+                    } else if model.remoteQXBundles.isEmpty {
+                        ContentUnavailableView(
+                            "Mac 上还没有可导入的 QX 规则包",
+                            systemImage: "shippingbox",
+                            description: Text("在 Mac 上通过 AI 助手生成规则包后，点右上角刷新即可一键添加到本机 Quantumult X。")
+                        )
+                    } else {
+                        ForEach(model.remoteQXBundles) { bundle in
+                            bundleCard(bundle)
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .background(IOSColors.canvas)
+            .navigationTitle("导入 Quantumult X")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        Task { await model.refreshRemoteQXBundles() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel("刷新")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func bundleCard(_ bundle: RemoteQXBundleSummary) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(bundle.name)
+                .font(.headline)
+            if !bundle.summary.isEmpty {
+                Text(bundle.summary)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 6) {
+                if bundle.directCount > 0 { pill("直连 \(bundle.directCount)", color: IOSColors.green) }
+                if bundle.proxyCount > 0 { pill("代理 \(bundle.proxyCount)", color: IOSColors.blue) }
+                if bundle.rejectCount > 0 { pill("去广告 \(bundle.rejectCount)", color: IOSColors.red) }
+                if bundle.rewriteCount > 0 { pill("重写 \(bundle.rewriteCount)", color: IOSColors.indigo) }
+            }
+            if let raw = bundle.addResourceURL, let url = URL(string: raw) {
+                Button {
+                    openURL(url)
+                } label: {
+                    Label("一键添加到 Quantumult X", systemImage: "arrow.up.forward.app.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.roundedRectangle(radius: 12))
+            }
+            if let routingRaw = bundle.routingOnlyURL, let routingURL = URL(string: routingRaw) {
+                Button {
+                    openURL(routingURL)
+                } label: {
+                    Text("仅导入直连 / 代理分流（不含去广告）")
+                        .font(.footnote.weight(.medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: 10))
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(IOSColors.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func pill(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(color.opacity(0.14), in: Capsule())
+    }
+}
+
+private struct ProxyStatusStrip: View {
+    @EnvironmentObject private var model: IOSModel
+
+    var body: some View {
+        Button {
+            model.showSetupSheet = true
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: statusSymbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(statusColor)
+
+                Text(statusTitle)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+
+                if model.reconnecting || model.proxyProbe == .checking {
+                    ProgressView().controlSize(.small)
+                } else {
+                    HStack(spacing: 4) {
+                        Text(actionLabel)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(actionColor)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(actionColor.opacity(0.14), in: Capsule())
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(IOSColors.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
+        .background(IOSColors.canvas)
+    }
+
+    private var statusSymbol: String {
+        if model.reconnecting { return "arrow.triangle.2.circlepath" }
+        switch model.proxyProbe {
+        case .ready: return "checkmark.circle.fill"
+        case .blocked: return "exclamationmark.triangle.fill"
+        case .checking, .idle: return "antenna.radiowaves.left.and.right"
+        case .proxyNotSet: return "wifi.exclamationmark"
+        }
+    }
+
+    private var statusColor: Color {
+        if model.reconnecting { return IOSColors.blue }
+        switch model.proxyProbe {
+        case .ready: return IOSColors.green
+        case .blocked: return IOSColors.red
+        case .checking, .idle: return IOSColors.blue
+        case .proxyNotSet: return IOSColors.orange
+        }
+    }
+
+    private var statusTitle: String {
+        if model.reconnecting { return "正在重连 Mac…" }
+        switch model.proxyProbe {
+        case .ready(let vpnSummary):
+            if let vpnSummary, vpnSummary.contains("VPN") || vpnSummary.contains("上游代理") {
+                return "抓包已打通 · 已共享电脑 VPN"
+            }
+            return "本机抓包已打通"
+        case .checking, .idle: return "正在检测 Wi-Fi 代理…"
+        case .proxyNotSet: return "还差一步：开启 Wi-Fi 代理"
+        case .blocked: return "代理被 VPN / 圈 X 拦截"
+        }
+    }
+
+    private var actionLabel: String {
+        switch model.proxyProbe {
+        case .ready: return "状态"
+        case .blocked: return "去排查"
+        default: return "去配置"
+        }
+    }
+
+    private var actionColor: Color {
+        switch model.proxyProbe {
+        case .ready: return IOSColors.green
+        case .blocked: return IOSColors.red
+        default: return IOSColors.blue
+        }
+    }
+}
+
+private struct PhoneSetupSheet: View {
+    @EnvironmentObject private var model: IOSModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var copiedKey: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    // 1. Hero Diagnostic Summary Card
+                    diagnosticCard
+
+                    // 2. Wi-Fi Proxy Card (Dedicated full-width rows + explicit Copy buttons)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Wi-Fi 手动代理")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 8)
+
+                        VStack(spacing: 0) {
+                            copyValueRow(title: "服务器", value: model.host, copyId: "host")
+                            Divider().padding(.leading, 16)
+                            copyValueRow(title: "端口", value: model.portText, copyId: "port")
+                            Divider().padding(.leading, 16)
+                            HStack {
+                                Text("认证")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text("保持关闭（已免密配对）")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 13)
+                        }
+                        .background(IOSColors.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("路径：设置 → 无线局域网 → 当前 Wi-Fi ⓘ → 最底部「配置代理」→ 手动，粘贴上面的服务器与端口。")
+                            Text("说明：关闭手机自身 VPN / Quantumult X 后，手机的 HTTP/HTTPS 流量会自动共享这台 Mac 的 VPN 出海；若个别海外 App 因证书校验打不开，可在 Mac 端对报错域名点「跳过解密直通」。")
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8)
+                        .padding(.top, 2)
+
+                        // Action Buttons Row
+                        HStack(spacing: 10) {
+                            Button {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            } label: {
+                                Label("打开系统设置", systemImage: "gearshape")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                            }
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.roundedRectangle(radius: 13))
+
+                            Button {
+                                if model.proxyProbe.isReady {
+                                    dismiss()
+                                } else {
+                                    Task { await model.verifyProxyPath() }
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if model.proxyProbe == .checking {
+                                        ProgressView().tint(.white).controlSize(.small)
+                                        Text("检测中…")
+                                    } else if model.proxyProbe.isReady {
+                                        Image(systemName: "checkmark.circle.fill")
+                                        Text("开始看包")
+                                    } else {
+                                        Image(systemName: "arrow.clockwise")
+                                        Text("重新检测")
+                                    }
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(model.proxyProbe.isReady ? IOSColors.green : IOSColors.blue)
+                            .buttonBorderShape(.roundedRectangle(radius: 13))
+                            .disabled(model.proxyProbe == .checking)
+                        }
+                        .padding(.top, 4)
+                    }
+
+                    // 3. HTTPS Root Certificate Card (Dedicated header + full instructions + full-width buttons)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("HTTPS 根证书")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 8)
+
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack(spacing: 12) {
+                                IOSAppIconSquare(
+                                    symbol: model.certTrusted ? "checkmark.shield.fill" : "lock.shield.fill",
+                                    color: model.certTrusted ? IOSColors.green : IOSColors.orange,
+                                    size: 32
+                                )
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("信任 Flowkit CA 证书")
+                                        .font(.subheadline.weight(.semibold))
+                                    Text("解密查看 HTTPS 明文正文必需")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(model.certTrusted ? "已信任" : "待确认")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(model.certTrusted ? IOSColors.green : IOSColors.orange)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        (model.certTrusted ? IOSColors.green : IOSColors.orange).opacity(0.14),
+                                        in: Capsule()
+                                    )
+                            }
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("1. 点下方「下载证书」，前往 设置 → 通用 → VPN 与设备管理 安装描述文件。")
+                                Text("2. 前往 设置 → 通用 → 关于本机 → 证书信任设置，打开 Flowkit CA 开关。")
+                            }
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                            HStack(spacing: 10) {
+                                if let url = URL(string: model.certDirectURL), !model.certDirectURL.isEmpty {
+                                    Link(destination: url) {
+                                        Label("下载证书", systemImage: "arrow.down.circle.fill")
+                                            .font(.subheadline.weight(.semibold))
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 10)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .buttonBorderShape(.roundedRectangle(radius: 12))
+                                }
+
+                                Button {
+                                    model.setCertTrusted(!model.certTrusted)
+                                } label: {
+                                    Label(
+                                        model.certTrusted ? "已信任" : "我已信任",
+                                        systemImage: model.certTrusted ? "checkmark.circle.fill" : "checkmark.circle"
+                                    )
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(model.certTrusted ? IOSColors.green : IOSColors.blue)
+                                .buttonBorderShape(.roundedRectangle(radius: 12))
+                            }
+                        }
+                        .padding(16)
+                        .background(IOSColors.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+
+                    // 4. Connected Mac Summary Card
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("已连接的 Mac")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 8)
+
+                        HStack(spacing: 12) {
+                            IOSAppIconSquare(symbol: "desktopcomputer", color: IOSColors.green, size: 32)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(model.macName ?? "Mac")
+                                    .font(.subheadline.weight(.semibold))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text("\(model.host):\(model.portText)")
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(IOSColors.green)
+                        }
+                        .padding(14)
+                        .background(IOSColors.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                }
+                .padding(16)
+            }
+            .background(IOSColors.canvas)
+            .navigationTitle("手机抓包配置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { dismiss() }
+                        .fontWeight(.semibold)
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    Task { await model.verifyProxyPath() }
+                }
+            }
+        }
+    }
+
+    private var diagnosticCard: some View {
+        let (symbol, color, title, detail): (String, Color, String, String) = {
+            switch model.proxyProbe {
+            case .ready(let vpnSummary):
+                if let vpnSummary, vpnSummary.contains("VPN") || vpnSummary.contains("上游代理") {
+                    return ("checkmark.seal.fill", IOSColors.green, "抓包已打通 · 已共享电脑 VPN", "当前出口：\(vpnSummary)。切去 Safari 或其他 App 即可边抓包边走电脑 VPN 出海。")
+                }
+                return ("checkmark.seal.fill", IOSColors.green, "手机抓包已打通", "实测本机流量正经过 Mac，现在切去任意 App 都能实时看到请求。")
+            case .checking, .idle:
+                return ("antenna.radiowaves.left.and.right", IOSColors.blue, "正在检测手机代理…", "正在验证 iPhone 网络流量是否已到达 Mac。")
+            case .proxyNotSet(let current):
+                let extra = current.map { "当前指向 \($0)，与 Mac 不一致。" } ?? "当前尚未开启 Wi-Fi 手动代理。"
+                return ("wifi.exclamationmark", IOSColors.orange, "还差一步：填写 Wi-Fi 代理", "\(extra)复制下方服务器与端口填入系统 Wi-Fi 代理即可，切回本页会自动检测。")
+            case .blocked(let msg):
+                return ("exclamationmark.triangle.fill", IOSColors.red, "检测到代理流量被拦截", msg)
+            }
+        }()
+
+        return HStack(alignment: .top, spacing: 14) {
+            IOSAppIconSquare(symbol: symbol, color: color, size: 40)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(IOSColors.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func copyValueRow(title: String, value: String, copyId: String) -> some View {
+        let isCopied = copiedKey == copyId
+        return HStack(spacing: 12) {
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(width: 48, alignment: .leading)
+
+            Text(value)
+                .font(.body.weight(.semibold).monospaced())
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .textSelection(.enabled)
+
+            Spacer(minLength: 8)
+
+            Button {
+                model.copy(value, showToast: false)
+                copiedKey = copyId
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    if copiedKey == copyId { copiedKey = nil }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+                        .font(.caption.weight(.semibold))
+                    Text(isCopied ? "已复制" : "复制")
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(isCopied ? IOSColors.green : IOSColors.blue)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    (isCopied ? IOSColors.green : IOSColors.blue).opacity(0.14),
+                    in: Capsule()
+                )
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+}
+
 struct KindChips: View {
     @EnvironmentObject private var model: IOSModel
 
@@ -193,14 +839,21 @@ struct KindChips: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 chip("全部", nil)
-                ForEach([FlowKind.json, .document, .script, .style, .image, .media, .other]) { kind in
-                    chip(kind.title, kind)
+                ForEach([FlowKind.json, .document, .image, .script, .style, .websocket, .media, .other]) { kind in
+                    chip(Self.label(for: kind), kind)
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
         }
         .background(.bar)
+    }
+
+    private static func label(for kind: FlowKind) -> String {
+        switch kind {
+        case .json: return "接口 JSON"
+        case .document: return "网页"
+        default: return kind.title
+        }
     }
 
     private func chip(_ title: String, _ kind: FlowKind?) -> some View {
@@ -214,8 +867,12 @@ struct KindChips: View {
                 .padding(.vertical, 5)
                 .background(selected ? Color.accentColor : Color.secondary.opacity(0.12), in: Capsule())
                 .foregroundStyle(selected ? Color.white : Color.primary)
+                // Visual chip stays compact; the tappable area reaches 44pt.
+                .padding(.vertical, 9)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -224,16 +881,22 @@ struct FlowRow: View {
     var pinned: Bool
 
     var body: some View {
+        let status = IOSStatus.color(flow)
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Circle().fill(statusColor).frame(width: 7, height: 7)
-                Text(flow.method)
-                    .font(.system(.caption, design: .monospaced).weight(.bold))
-                    .foregroundStyle(methodColor)
-                Text(flow.statusCode.map(String.init) ?? phase)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(statusColor)
-                if pinned { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow) }
+                IOSMethodBadge(method: flow.method)
+                Text(flow.statusCode.map(String.init) ?? IOSStatus.phaseText(flow))
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(status)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(status.opacity(0.13), in: Capsule())
+                if pinned {
+                    Image(systemName: "star.fill")
+                        .font(.caption2)
+                        .foregroundStyle(IOSColors.orange)
+                        .accessibilityLabel("已收藏")
+                }
                 Spacer()
                 Text(flow.durationText).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
             }
@@ -247,60 +910,13 @@ struct FlowRow: View {
                 Label(flow.kind.title, systemImage: flow.kind.symbol)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                if flow.rewritten { tag("改写", .teal) }
-                if flow.mappedNote != nil { tag("Map", .purple) }
-                if flow.isReplay { tag("重放", .indigo) }
-                if flow.phase == .waitingBreakpoint { tag("在 Mac 上等待断点", .orange) }
+                IOSFlowBadges(flow: flow)
                 Spacer()
-                Text(flow.sizeText).font(.caption2).foregroundStyle(.secondary)
+                Text(flow.sizeText).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 2)
-    }
-
-    private func tag(_ text: String, _ color: Color) -> some View {
-        Text(text)
-            .font(.caption2.weight(.medium))
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(color.opacity(0.15), in: Capsule())
-            .foregroundStyle(color)
-    }
-
-    private var phase: String {
-        switch flow.phase {
-        case .waitingBreakpoint: return "断点"
-        case .failed: return "失败"
-        case .dropped: return "丢弃"
-        case .active: return "…"
-        case .complete: return "—"
-        }
-    }
-
-    private var statusColor: Color {
-        switch flow.phase {
-        case .failed, .dropped: return .red
-        case .waitingBreakpoint: return .orange
-        case .active: return .yellow
-        case .complete:
-            switch flow.statusCode ?? 0 {
-            case 200..<300: return .green
-            case 300..<400: return .blue
-            case 400..<500: return .orange
-            case 500..<600: return .red
-            default: return .secondary
-            }
-        }
-    }
-
-    private var methodColor: Color {
-        switch flow.method {
-        case "GET": return .blue
-        case "POST": return .green
-        case "PUT", "PATCH": return .orange
-        case "DELETE": return .red
-        default: return .purple
-        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -319,7 +935,6 @@ struct IOSInspector: View {
     var flow: Flow
     @State private var section = 0
     @State private var showOriginal = false
-    @State private var copied = false
 
     var body: some View {
         List {
@@ -366,10 +981,22 @@ struct IOSInspector: View {
                 }
                 Button(model.pinned.contains(flow.id) ? "取消收藏" : "收藏") { model.togglePin(flow.id) }
             } label: {
-                Image(systemName: copied ? "checkmark.circle.fill" : "square.and.arrow.up")
+                Image(systemName: "ellipsis.circle")
             }
+            .accessibilityLabel("更多")
         }
-        .onChange(of: flow.id) { _, _ in showOriginal = false }
+        .onAppear {
+            section = hasResponseBody ? 2 : 0
+        }
+        .onChange(of: flow.id) { _, _ in
+            showOriginal = false
+            section = hasResponseBody ? 2 : 0
+        }
+    }
+
+    private var hasResponseBody: Bool {
+        let msg = flow.responseFinal ?? flow.responseOriginal
+        return msg?.body.isEmpty == false
     }
 
     private var overview: some View {
@@ -414,11 +1041,12 @@ struct IOSInspector: View {
         if response && message == nil {
             Section { Text("还没有响应").foregroundStyle(.secondary) }
         } else {
-            table("头部", Inspect.headers(message))
-            if !response { table("URL 参数", Inspect.query(flow.path)) }
-            table("Cookie", response ? Inspect.responseCookies(message) : Inspect.requestCookies(message))
-            if !response { table("表单", Inspect.form(message)) }
+            // Put body first so users immediately see formatted JSON/image without scrolling past headers
             bodySection(message)
+            if !response { table("URL 参数", Inspect.query(flow.path)) }
+            if !response { table("表单", Inspect.form(message)) }
+            table("头部", Inspect.headers(message))
+            table("Cookie", response ? Inspect.responseCookies(message) : Inspect.requestCookies(message))
         }
     }
 
@@ -473,8 +1101,6 @@ struct IOSInspector: View {
     }
 
     private func copy(_ text: String) {
-        UIPasteboard.general.string = text
-        copied = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copied = false }
+        model.copy(text)
     }
 }

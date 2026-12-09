@@ -40,8 +40,48 @@ struct InspectorPane: View {
                 Button("导出所选为 HAR…") { model.exportHAR(model.selection) }
             }
         } else {
-            ContentUnavailableView("选择一条记录", systemImage: "sidebar.right", description: Text("这里显示请求与响应的头部、参数、Cookie、正文和耗时。"))
+            VStack(spacing: 18) {
+                AppIconSquare(symbol: "doc.text.magnifyingglass", color: FlowColors.blue, size: 42)
+                VStack(spacing: 4) {
+                    Text("选择一条请求查看详情")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(FlowColors.inkPrimary)
+                    Text("自动定位响应正文、URL 参数、Cookie 与分段耗时")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(FlowColors.inkSecondary)
+                }
+                InsetGroupedCard(padding: 0) {
+                    VStack(spacing: 0) {
+                        tipRow(symbol: "curlybraces", color: FlowColors.green, title: "直看格式化 JSON", detail: "点选接口自动展示高亮 JSON 正文，⌘F 支持正文内搜索")
+                        Rectangle().fill(FlowColors.hairline).frame(height: 0.5).padding(.leading, 46)
+                        tipRow(symbol: "wand.and.stars", color: FlowColors.teal, title: "一键 Mock 与断点", detail: "详情顶栏点「一键 Mock」或右键任意请求，立刻改写接口返回")
+                        Rectangle().fill(FlowColors.hairline).frame(height: 0.5).padding(.leading, 46)
+                        tipRow(symbol: "paperplane.fill", color: FlowColors.indigo, title: "编辑重放与导出", detail: "双击请求或按 ⌘E 进入 API 调试器，⇧⌘C 一键复制 cURL")
+                    }
+                }
+                .frame(maxWidth: 360)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(FlowColors.canvas)
         }
+    }
+
+    private func tipRow(symbol: String, color: Color, title: String, detail: String) -> some View {
+        HStack(spacing: 11) {
+            AppIconSquare(symbol: symbol, color: color, size: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(FlowColors.inkPrimary)
+                Text(detail)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(FlowColors.inkSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
     }
 }
 
@@ -52,93 +92,135 @@ struct OverviewHeader: View {
     @Binding var vertical: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                MethodText(method: flow.method)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                MethodBadge(method: flow.method)
                 Text(flow.urlString)
-                    .font(.system(.callout, design: .monospaced))
+                    .font(.system(size: 12.5, design: .monospaced))
+                    .foregroundStyle(FlowColors.inkPrimary)
                     .lineLimit(2)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
+                Button {
+                    model.copy(flow.urlString, note: "已复制完整 URL")
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(FlowColors.inkSecondary)
+                }
+                .buttonStyle(.plain)
+                .help("复制完整 URL")
             }
+
             HStack(spacing: 10) {
-                statusPill
+                StatusPill(flow: flow, showReason: true)
                 Label(flow.durationText, systemImage: "clock")
+                    .monospacedDigit()
                 Label(flow.sizeText, systemImage: "arrow.down.circle")
+                    .monospacedDigit()
                 if flow.requestSize > 0 {
                     Label(ByteText.format(flow.requestSize), systemImage: "arrow.up.circle")
+                        .monospacedDigit()
                 }
                 FlowBadges(flow: flow)
                 Spacer()
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.system(size: 11.5))
+            .foregroundStyle(FlowColors.inkSecondary)
+
             if let timing = flow.timing, let total = flow.durationMs, total > 0 {
                 TimingBar(timing: timing, total: total)
             }
-            if let note = flow.mappedNote { notice(note, symbol: "arrow.triangle.branch", tint: .purple) }
-            if let note = flow.breakpointNote, !note.isEmpty { notice(note, symbol: "pause.circle", tint: .orange) }
-            if let error = flow.error, !error.isEmpty { notice(error, symbol: "xmark.octagon", tint: .red) }
+            if let note = flow.mappedNote { notice(note, symbol: "arrow.triangle.branch", tint: FlowColors.indigo) }
+            if let note = flow.breakpointNote, !note.isEmpty { notice(note, symbol: "pause.circle", tint: FlowColors.orange) }
+            if let error = flow.error, !error.isEmpty {
+                let isTLSFailure = flow.method == "CONNECT" || error.contains("TLS")
+                if isTLSFailure {
+                    let alreadyBypassed = model.bypassHosts.contains(flow.host)
+                    HStack(spacing: 8) {
+                        Label(error, systemImage: "xmark.octagon")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(FlowColors.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Button(alreadyBypassed ? "已跳过解密 ✓" : "跳过解密（直通电脑 VPN）") {
+                            model.addBypass(flow.host)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(alreadyBypassed ? FlowColors.green : FlowColors.orange)
+                        .controlSize(.small)
+                        .disabled(alreadyBypassed)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(FlowColors.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                } else {
+                    notice(error, symbol: "xmark.octagon", tint: FlowColors.red)
+                }
+            }
             let matched = model.matchingRules(for: flow)
             if !matched.isEmpty {
-                notice("命中规则：" + matched.map(\.name).joined(separator: "、"), symbol: "slider.horizontal.3", tint: .teal)
+                notice("命中规则：" + matched.map(\.name).joined(separator: "、"), symbol: "wand.and.stars", tint: FlowColors.teal)
             }
+
             ViewThatFits(in: .horizontal) {
                 actionRow(compact: false)
                 actionRow(compact: true)
             }
         }
-        .padding(12)
+        .padding(14)
+        .background(FlowColors.surface)
     }
 
     private func actionRow(compact: Bool) -> some View {
-        HStack(spacing: 8) {
-                Button {
-                    Task { await model.quickReplay(flow) }
-                } label: { Label("重放", systemImage: "arrow.clockwise") }
-                    .help("重放：原样再发一次，规则会再次生效（⇧⌘R）")
-                Button {
-                    model.loadComposer(from: flow)
-                    openWindow(id: "composer")
-                } label: { Label("编辑发送", systemImage: "paperplane") }
-                    .help("在 API 调试器里修改后发送（⌘E）")
-                Menu {
-                    Button("请求断点") { model.addBreakpoint(for: flow, request: true, response: false) }
-                    Button("响应断点") { model.addBreakpoint(for: flow, request: false, response: true) }
-                    Button("请求和响应") { model.addBreakpoint(for: flow, request: true, response: true) }
-                } label: { Label("断点", systemImage: "pause.circle") }
-                    .fixedSize()
-                Menu {
-                    FlowActionsMenu(ids: [flow.id])
-                } label: { Label("更多", systemImage: "ellipsis.circle") }
-                    .fixedSize()
-                Spacer()
-                Button {
-                    model.copyCode(.curl, flow: flow)
-                } label: { Label("cURL", systemImage: "terminal") }
-                    .help("复制为 cURL（⇧⌘C）")
-                Button {
-                    vertical.toggle()
-                } label: {
-                    Image(systemName: vertical ? "rectangle.split.1x2" : "rectangle.split.2x1")
-                }
-                .help("切换上下/左右布局")
+        HStack(spacing: 6) {
+            Button {
+                model.addMapLocal(for: flow)
+                openWindow(id: "rules")
+            } label: { Label("一键 Mock", systemImage: "doc.badge.gearshape") }
+                .buttonStyle(.borderedProminent)
+                .tint(FlowColors.teal)
+                .help("用当前响应生成本地 Map Local Mock 规则，修改文件即可生效")
+            Button {
+                Task { await model.quickReplay(flow) }
+            } label: { Label("重放", systemImage: "arrow.clockwise") }
+                .buttonStyle(.bordered)
+                .help("重放：原样再发一次，规则会再次生效（⇧⌘R）")
+            Button {
+                model.loadComposer(from: flow)
+                openWindow(id: "composer")
+            } label: { Label("编辑发送", systemImage: "paperplane") }
+                .buttonStyle(.bordered)
+                .help("在 API 调试器里修改后发送（⌘E）")
+            Menu {
+                Button("请求断点") { model.addBreakpoint(for: flow, request: true, response: false) }
+                Button("响应断点") { model.addBreakpoint(for: flow, request: false, response: true) }
+                Button("请求和响应") { model.addBreakpoint(for: flow, request: true, response: true) }
+            } label: { Label("断点", systemImage: "pause.circle") }
+                .buttonStyle(.bordered)
+                .fixedSize()
+            Menu {
+                FlowActionsMenu(ids: [flow.id])
+            } label: { Label("更多", systemImage: "ellipsis.circle") }
+                .buttonStyle(.bordered)
+                .fixedSize()
+            Spacer()
+            Button {
+                model.copyCode(.curl, flow: flow)
+            } label: { Label("cURL", systemImage: "terminal") }
+                .buttonStyle(.bordered)
+                .help("复制为 cURL（⇧⌘C）")
+            Button {
+                vertical.toggle()
+            } label: {
+                Image(systemName: vertical ? "rectangle.split.1x2" : "rectangle.split.2x1")
             }
-            .controlSize(.small)
             .buttonStyle(.bordered)
-            .labelStyle(CompactLabelStyle(compact: compact))
-    }
-
-    private var statusPill: some View {
-        let code = flow.statusCode
-        let text = code.map { "\($0) \(HTTPStatusText.reason($0))" } ?? FlowListView.phaseText(flow)
-        return Text(text)
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(StatusMark.color(flow).opacity(0.18), in: Capsule())
-            .foregroundStyle(StatusMark.color(flow))
+            .help("切换上下/左右布局")
+        }
+        .controlSize(.small)
+        .labelStyle(CompactLabelStyle(compact: compact))
     }
 
     private func notice(_ text: String, symbol: String, tint: Color) -> some View {
@@ -255,10 +337,23 @@ struct MessagePanel: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .onAppear {
+            tab = preferredTab()
+        }
         .onChange(of: flow.id) { _, _ in
             showOriginal = false
-            if !tabs.contains(tab) { tab = .headers }
+            tab = preferredTab()
         }
+    }
+
+    private func preferredTab() -> MessageTab {
+        if response {
+            return (message?.body.isEmpty == false) ? .body : .headers
+        }
+        if message?.body.isEmpty == false { return .body }
+        if !Inspect.query(path).isEmpty { return .query }
+        if !Inspect.form(message).isEmpty { return .form }
+        return .headers
     }
 
     private var tabs: [MessageTab] {

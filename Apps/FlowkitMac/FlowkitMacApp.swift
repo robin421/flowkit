@@ -47,11 +47,11 @@ struct FlowkitCommands: Commands {
                 .keyboardShortcut("e", modifiers: [.command, .shift])
         }
         CommandMenu("抓包") {
-            Button(model.running ? "停止抓包" : "开始抓包") { Task { await model.toggleRun() } }
+            Button(model.running ? "停止抓包" : "开始抓包（接管系统代理）") { Task { await model.toggleQuickCapture() } }
                 .keyboardShortcut("r")
-            Button(model.systemProxy ? "关闭系统代理" : "打开系统代理") { model.setSystemProxy(!model.systemProxy) }
+            Button(Distribution.isAppStore ? "设置系统代理…" : (model.systemProxy ? "关闭系统代理" : "打开系统代理")) { model.setSystemProxy(!model.systemProxy) }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
-            Button("清空记录") { model.clear() }
+            Button("清空记录") { model.requestClear() }
                 .keyboardShortcut("k")
             Divider()
             Button("复制为 cURL") {
@@ -80,7 +80,9 @@ struct FlowkitCommands: Commands {
             Button("规则…") { openWindow(id: "rules") }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
             Button("手机抓包…") { model.showPhone = true }
-            Button("设置向导…") { model.showOnboarding = true }
+            Button("新手引导与配置…") { model.openOnboarding(step: 0) }
+            Button("核心功能介绍…") { model.openOnboarding(step: 0) }
+            Button("手机怎么连上去…") { model.openOnboarding(step: 3) }
         }
     }
 }
@@ -89,6 +91,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         guard !CommandLine.arguments.contains("-FlowkitDemo") else { return }
         try? SystemProxy.restore()
+    }
+
+    /// App Store build: the sandbox cannot restore the system proxy, so warn before quitting while
+    /// macOS still sends traffic to Flowkit (otherwise browsing breaks after Flowkit exits).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard Distribution.isAppStore,
+              !CommandLine.arguments.contains("-FlowkitDemo"),
+              SystemProxy.pointsToAnyLocal() else { return .terminateNow }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "系统代理仍指向 Flowkit"
+        alert.informativeText = "退出后这台 Mac 会无法上网。请先在 系统设置 → 网络 → 当前网络 → 详细信息 → 代理 里关闭「网页代理」和「安全网页代理」。"
+        alert.addButton(withTitle: "打开网络设置")
+        alert.addButton(withTitle: "仍然退出")
+        alert.addButton(withTitle: "取消")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            NSWorkspace.shared.open(Distribution.networkSettingsURL)
+            return .terminateCancel
+        case .alertSecondButtonReturn:
+            return .terminateNow
+        default:
+            return .terminateCancel
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

@@ -10,48 +10,114 @@
 		08E10D7002DDD5DD59E20015 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFFC3FD1BA30A19938242CE9 /* ContentView.swift */; };
 		0C777F61D25B26F975265FBE /* FlowkitIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A51A5BAF32DA758492A843C /* FlowkitIOSApp.swift */; };
 		12F95FDB3C9B706B50F352AE /* PhoneSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54D3B1C9A56D21260BC3BEC4 /* PhoneSheet.swift */; };
+		1623EA7A59C35A9348901B5E /* InspectorPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8F6CF243CD6D845C87E151 /* InspectorPane.swift */; };
+		1D96BFA2BB19721016B29387 /* IOSOnboardingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF546BE98354263C1E1053C7 /* IOSOnboardingSheet.swift */; };
+		1EF1E9E686E5527A17293103 /* AssistantWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 410276AA732AD00C83F60A1A /* AssistantWorkspaceView.swift */; };
 		25F290EB99E80518ED3F5B89 /* FlowCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1E869E1D8E0BE8951B2E7703 /* FlowCore */; };
 		268614470E3CA512FB3FCF9F /* IOSModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFC8FAE708BDD2EBF3CEF11C /* IOSModel.swift */; };
+		2C1648635D788E454B1BF432 /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78161860A862BDD28A8E0581 /* DesignTokens.swift */; };
+		36A518E19EEA6FC15B960734 /* MCPSetupSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65A661F74250A1232C07498C /* MCPSetupSheet.swift */; };
+		393B6AFAA9BA6C12397A6184 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFFC3FD1BA30A19938242CE9 /* ContentView.swift */; };
 		3A6DDA3AE676AB9B35D2A2AD /* AppModel+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51D153C4FDDC08160BA3DE2F /* AppModel+Actions.swift */; };
+		40B029A3AA9794C77CB208E0 /* IOSDesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43C0BD0CD1682AFBEE2CEBE6 /* IOSDesignTokens.swift */; };
 		4161F49C8A1BFD041ACE768A /* FlowkitMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 730A697E59BC6102988269EC /* FlowkitMacApp.swift */; };
+		423A701AD2E1C4D1D9B93C43 /* PhoneSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54D3B1C9A56D21260BC3BEC4 /* PhoneSheet.swift */; };
 		430D148706BAF51C0D45BBBC /* IOSRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D46F9F1481FA930B9E05C5C /* IOSRootView.swift */; };
+		4E15C219578C2BB21FCF502F /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EC6963D4C6A90343FBBE15B /* main.swift */; };
+		54D7C554AC2B44BCB037BAB8 /* PhoneQXImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6DBA9D3A2BA7DD31C277373 /* PhoneQXImportSheet.swift */; };
 		5AEA87FEA37B48C2B809EC82 /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06934D96D5151F9BCB3AF0D8 /* Onboarding.swift */; };
 		5EC52770F98BDE0ABF846998 /* FlowCore in Frameworks */ = {isa = PBXBuildFile; productRef = D5EADC243D3056834D5FD700 /* FlowCore */; };
+		621F8EFA1E439B2B5B79AFD4 /* MCPBridgeServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED8AC889DF2874623602DE8C /* MCPBridgeServer.swift */; };
+		62D90D1BAD831276BDF88461 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAD5F66B9B506B7A6D954F93 /* Components.swift */; };
+		64D92B6C65DABA06F78AE983 /* SystemProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F6E42933D3CBAD85266A3F /* SystemProxy.swift */; };
+		73B21DB5AD48B2E4F2D0A683 /* MCPBridgeServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED8AC889DF2874623602DE8C /* MCPBridgeServer.swift */; };
+		73D7DAC9874BAD6112418DA8 /* FlowCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0464E8B3E95AD8869D161BBA /* FlowCore */; };
 		79B3A5A1835CDA543AE632AE /* ComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09DB55EC1620EB25BD434227 /* ComposerView.swift */; };
+		7C0BAEBDE08CBC84CB1C1B62 /* ManualProxySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC337BD55E619D49B878E1C /* ManualProxySheet.swift */; };
+		84C7745F6BD9B29282AE7444 /* AppModel+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51D153C4FDDC08160BA3DE2F /* AppModel+Actions.swift */; };
 		9334FBB46B73B4197E96B75E /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65261EFF42FAE05A8A7F28E3 /* AppModel.swift */; };
+		9528189C3230FD0CC0B163C8 /* AppModel+Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0F9F8C9DE22A3BA101C0E1 /* AppModel+Assistant.swift */; };
+		98B7E91D6F7BA47731DF2557 /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06934D96D5151F9BCB3AF0D8 /* Onboarding.swift */; };
 		9A5457BD75C313A1551E745B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EB627655D0925F7AE738B95F /* Assets.xcassets */; };
 		A08144E8939306C1313AA0E2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B8EDFA571F7E5E22A78A76B8 /* Assets.xcassets */; };
+		A0F7C9D7A8CE6CF41108EE16 /* IOSScanSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4930D61036EC5B6DA13227C5 /* IOSScanSheet.swift */; };
+		A48577B09C1A88100FF9A42A /* ManualProxySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC337BD55E619D49B878E1C /* ManualProxySheet.swift */; };
 		A58BC02665C01385CE036816 /* SystemProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F6E42933D3CBAD85266A3F /* SystemProxy.swift */; };
+		BB54BA395A3FEBDAB0F3E776 /* MCPSetupSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65A661F74250A1232C07498C /* MCPSetupSheet.swift */; };
 		C08C52665D74C26887595738 /* RulesWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 584767F6F8D4D2F8D56686AF /* RulesWindow.swift */; };
+		C0F44CA3DFC55727EC0B4F0D /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78161860A862BDD28A8E0581 /* DesignTokens.swift */; };
+		C11809C2BC28E0CC1DB35715 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65261EFF42FAE05A8A7F28E3 /* AppModel.swift */; };
+		C85DDF7FDE5A02FFF60B429D /* AppModel+Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0F9F8C9DE22A3BA101C0E1 /* AppModel+Assistant.swift */; };
+		CCBE629D2A6D4FAF963601F6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EB627655D0925F7AE738B95F /* Assets.xcassets */; };
+		D4F131ED35B740C77AD26F1D /* PhoneQXImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6DBA9D3A2BA7DD31C277373 /* PhoneQXImportSheet.swift */; };
+		E434426FECDD4727FC8362B9 /* AssistantWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 410276AA732AD00C83F60A1A /* AssistantWorkspaceView.swift */; };
 		EB684C95A98DFBD420FD9A81 /* InspectorPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8F6CF243CD6D845C87E151 /* InspectorPane.swift */; };
+		F05CB57BC21C980D4A47DB76 /* RulesWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 584767F6F8D4D2F8D56686AF /* RulesWindow.swift */; };
 		F7906175D87907A29C40E97A /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAD5F66B9B506B7A6D954F93 /* Components.swift */; };
+		F8B9CCD7E9494E0C8B6F2807 /* FlowkitMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 730A697E59BC6102988269EC /* FlowkitMacApp.swift */; };
+		F9B6B0752694B72D24EDE433 /* ComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09DB55EC1620EB25BD434227 /* ComposerView.swift */; };
+		FC33DF79B03E21758E519469 /* FlowCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4D903007859B26825059E94A /* FlowCore */; };
+		FCE76D46DBD1DCC6193BC4FC /* Distribution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0770342C07E5A5CD277F8718 /* Distribution.swift */; };
+		FE1CC5D5FC6C04F57DE202BA /* Distribution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0770342C07E5A5CD277F8718 /* Distribution.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		7C46FBE7512075143E5B1577 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E4E045DD81B415650566C8BD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A37348436F2F9D1C9DCAA4D6;
+			remoteInfo = FlowkitMCP;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		06934D96D5151F9BCB3AF0D8 /* Onboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
+		0770342C07E5A5CD277F8718 /* Distribution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Distribution.swift; sourceTree = "<group>"; };
 		09DB55EC1620EB25BD434227 /* ComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerView.swift; sourceTree = "<group>"; };
 		0D46F9F1481FA930B9E05C5C /* IOSRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSRootView.swift; sourceTree = "<group>"; };
+		216126783494C82AEC89791B /* FlowkitMCP */ = {isa = PBXFileReference; includeInIndex = 0; path = FlowkitMCP; sourceTree = BUILT_PRODUCTS_DIR; };
 		3A51A5BAF32DA758492A843C /* FlowkitIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowkitIOSApp.swift; sourceTree = "<group>"; };
+		3EC6963D4C6A90343FBBE15B /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		410276AA732AD00C83F60A1A /* AssistantWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantWorkspaceView.swift; sourceTree = "<group>"; };
+		43C0BD0CD1682AFBEE2CEBE6 /* IOSDesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSDesignTokens.swift; sourceTree = "<group>"; };
 		476D9894AE8BF66A727E7E3E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		4930D61036EC5B6DA13227C5 /* IOSScanSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSScanSheet.swift; sourceTree = "<group>"; };
+		4C0F9F8C9DE22A3BA101C0E1 /* AppModel+Assistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Assistant.swift"; sourceTree = "<group>"; };
 		51D153C4FDDC08160BA3DE2F /* AppModel+Actions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Actions.swift"; sourceTree = "<group>"; };
 		54D3B1C9A56D21260BC3BEC4 /* PhoneSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSheet.swift; sourceTree = "<group>"; };
+		54D864713A36F40B742A3E01 /* FlowkitMacStore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FlowkitMacStore.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		584767F6F8D4D2F8D56686AF /* RulesWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesWindow.swift; sourceTree = "<group>"; };
 		65261EFF42FAE05A8A7F28E3 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		65A661F74250A1232C07498C /* MCPSetupSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPSetupSheet.swift; sourceTree = "<group>"; };
 		730A697E59BC6102988269EC /* FlowkitMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowkitMacApp.swift; sourceTree = "<group>"; };
+		78161860A862BDD28A8E0581 /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokens.swift; sourceTree = "<group>"; };
 		96F6E42933D3CBAD85266A3F /* SystemProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemProxy.swift; sourceTree = "<group>"; };
 		9B4B7626DEA083D2D1BE24CE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B8EDFA571F7E5E22A78A76B8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BAD5F66B9B506B7A6D954F93 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		BE1E9617B47CCC28D5630641 /* FlowkitIOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FlowkitIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BFC337BD55E619D49B878E1C /* ManualProxySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualProxySheet.swift; sourceTree = "<group>"; };
 		CFFC3FD1BA30A19938242CE9 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		DB8F6CF243CD6D845C87E151 /* InspectorPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorPane.swift; sourceTree = "<group>"; };
 		DC53838680D440CC5EDAC122 /* FlowCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FlowCore; path = Packages/FlowCore; sourceTree = SOURCE_ROOT; };
 		DFC8FAE708BDD2EBF3CEF11C /* IOSModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSModel.swift; sourceTree = "<group>"; };
 		EB627655D0925F7AE738B95F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		ED8AC889DF2874623602DE8C /* MCPBridgeServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPBridgeServer.swift; sourceTree = "<group>"; };
 		F2B886286A16F516969A713E /* FlowkitMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FlowkitMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F6DBA9D3A2BA7DD31C277373 /* PhoneQXImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneQXImportSheet.swift; sourceTree = "<group>"; };
+		FF546BE98354263C1E1053C7 /* IOSOnboardingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSOnboardingSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		0299EA8D4E4FFF2D958700E2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				73D7DAC9874BAD6112418DA8 /* FlowCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		870FB544211CA6D179F272B7 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -68,6 +134,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E66292C53EA1771E0313C80F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FC33DF79B03E21758E519469 /* FlowCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -76,6 +150,7 @@
 			children = (
 				8D90359244A18C50099C693C /* FlowkitIOS */,
 				DAB09DAD21B5650F4E86854F /* FlowkitMac */,
+				C41646151F911242B1EEF057 /* FlowkitMCP */,
 			);
 			path = Apps;
 			sourceTree = "<group>";
@@ -86,8 +161,11 @@
 				B8EDFA571F7E5E22A78A76B8 /* Assets.xcassets */,
 				3A51A5BAF32DA758492A843C /* FlowkitIOSApp.swift */,
 				9B4B7626DEA083D2D1BE24CE /* Info.plist */,
+				43C0BD0CD1682AFBEE2CEBE6 /* IOSDesignTokens.swift */,
 				DFC8FAE708BDD2EBF3CEF11C /* IOSModel.swift */,
+				FF546BE98354263C1E1053C7 /* IOSOnboardingSheet.swift */,
 				0D46F9F1481FA930B9E05C5C /* IOSRootView.swift */,
+				4930D61036EC5B6DA13227C5 /* IOSScanSheet.swift */,
 			);
 			path = FlowkitIOS;
 			sourceTree = "<group>";
@@ -97,8 +175,18 @@
 			children = (
 				BE1E9617B47CCC28D5630641 /* FlowkitIOS.app */,
 				F2B886286A16F516969A713E /* FlowkitMac.app */,
+				54D864713A36F40B742A3E01 /* FlowkitMacStore.app */,
+				216126783494C82AEC89791B /* FlowkitMCP */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		C41646151F911242B1EEF057 /* FlowkitMCP */ = {
+			isa = PBXGroup;
+			children = (
+				3EC6963D4C6A90343FBBE15B /* main.swift */,
+			);
+			path = FlowkitMCP;
 			sourceTree = "<group>";
 		};
 		D6583E523CFAF17139D05D58 /* Packages */ = {
@@ -114,14 +202,22 @@
 			children = (
 				65261EFF42FAE05A8A7F28E3 /* AppModel.swift */,
 				51D153C4FDDC08160BA3DE2F /* AppModel+Actions.swift */,
+				4C0F9F8C9DE22A3BA101C0E1 /* AppModel+Assistant.swift */,
 				EB627655D0925F7AE738B95F /* Assets.xcassets */,
+				410276AA732AD00C83F60A1A /* AssistantWorkspaceView.swift */,
 				BAD5F66B9B506B7A6D954F93 /* Components.swift */,
 				09DB55EC1620EB25BD434227 /* ComposerView.swift */,
 				CFFC3FD1BA30A19938242CE9 /* ContentView.swift */,
+				78161860A862BDD28A8E0581 /* DesignTokens.swift */,
+				0770342C07E5A5CD277F8718 /* Distribution.swift */,
 				730A697E59BC6102988269EC /* FlowkitMacApp.swift */,
 				476D9894AE8BF66A727E7E3E /* Info.plist */,
 				DB8F6CF243CD6D845C87E151 /* InspectorPane.swift */,
+				BFC337BD55E619D49B878E1C /* ManualProxySheet.swift */,
+				ED8AC889DF2874623602DE8C /* MCPBridgeServer.swift */,
+				65A661F74250A1232C07498C /* MCPSetupSheet.swift */,
 				06934D96D5151F9BCB3AF0D8 /* Onboarding.swift */,
+				F6DBA9D3A2BA7DD31C277373 /* PhoneQXImportSheet.swift */,
 				54D3B1C9A56D21260BC3BEC4 /* PhoneSheet.swift */,
 				584767F6F8D4D2F8D56686AF /* RulesWindow.swift */,
 				96F6E42933D3CBAD85266A3F /* SystemProxy.swift */,
@@ -141,6 +237,26 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		448D135EAB8FD2FB7F0B6BA9 /* FlowkitMacStore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 07E7208F1A22FD4FDA01F56C /* Build configuration list for PBXNativeTarget "FlowkitMacStore" */;
+			buildPhases = (
+				E5F4DE34AF9BBF54BAA49955 /* Sources */,
+				E439751324F8DFC1CB7FEA06 /* Resources */,
+				0299EA8D4E4FFF2D958700E2 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FlowkitMacStore;
+			packageProductDependencies = (
+				0464E8B3E95AD8869D161BBA /* FlowCore */,
+			);
+			productName = FlowkitMacStore;
+			productReference = 54D864713A36F40B742A3E01 /* FlowkitMacStore.app */;
+			productType = "com.apple.product-type.application";
+		};
 		9BE6F25D34A60EFDA3154C39 /* FlowkitMac */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 0B952EF55A955A408E172DC7 /* Build configuration list for PBXNativeTarget "FlowkitMac" */;
@@ -148,10 +264,12 @@
 				99D90E89F1578387A7998000 /* Sources */,
 				F03BB124448CB7BB32EF9D52 /* Resources */,
 				870FB544211CA6D179F272B7 /* Frameworks */,
+				BE3940EC2B324C4B3B4637E9 /* Embed flowkit-mcp Helper */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				F1F2848AB4718E3BBEC00121 /* PBXTargetDependency */,
 			);
 			name = FlowkitMac;
 			packageProductDependencies = (
@@ -160,6 +278,25 @@
 			productName = FlowkitMac;
 			productReference = F2B886286A16F516969A713E /* FlowkitMac.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A37348436F2F9D1C9DCAA4D6 /* FlowkitMCP */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 69742B3427A46E0DCE2CD359 /* Build configuration list for PBXNativeTarget "FlowkitMCP" */;
+			buildPhases = (
+				03B72C58CFBB9E4E0489CA97 /* Sources */,
+				E66292C53EA1771E0313C80F /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FlowkitMCP;
+			packageProductDependencies = (
+				4D903007859B26825059E94A /* FlowCore */,
+			);
+			productName = FlowkitMCP;
+			productReference = 216126783494C82AEC89791B /* FlowkitMCP */;
+			productType = "com.apple.product-type.tool";
 		};
 		C68EFE7907EA2C99EB4D5ED9 /* FlowkitIOS */ = {
 			isa = PBXNativeTarget;
@@ -190,8 +327,19 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					448D135EAB8FD2FB7F0B6BA9 = {
+						DevelopmentTeam = CMM5C9RFHX;
+						ProvisioningStyle = Automatic;
+					};
 					9BE6F25D34A60EFDA3154C39 = {
 						ProvisioningStyle = Manual;
+					};
+					A37348436F2F9D1C9DCAA4D6 = {
+						ProvisioningStyle = Manual;
+					};
+					C68EFE7907EA2C99EB4D5ED9 = {
+						DevelopmentTeam = CMM5C9RFHX;
+						ProvisioningStyle = Automatic;
 					};
 				};
 			};
@@ -213,7 +361,9 @@
 			projectRoot = "";
 			targets = (
 				C68EFE7907EA2C99EB4D5ED9 /* FlowkitIOS */,
+				A37348436F2F9D1C9DCAA4D6 /* FlowkitMCP */,
 				9BE6F25D34A60EFDA3154C39 /* FlowkitMac */,
+				448D135EAB8FD2FB7F0B6BA9 /* FlowkitMacStore */,
 			);
 		};
 /* End PBXProject section */
@@ -227,6 +377,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E439751324F8DFC1CB7FEA06 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CCBE629D2A6D4FAF963601F6 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		F03BB124448CB7BB32EF9D52 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -237,14 +395,46 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		BE3940EC2B324C4B3B4637E9 /* Embed flowkit-mcp Helper */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed flowkit-mcp Helper";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nSRC=\"${BUILT_PRODUCTS_DIR}/flowkit-mcp\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers\"\nmkdir -p \"${DST_DIR}\"\nditto \"${SRC}\" \"${DST_DIR}/flowkit-mcp\"\nchmod +x \"${DST_DIR}/flowkit-mcp\"\n/usr/bin/codesign --force --sign - \"${DST_DIR}/flowkit-mcp\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
+		03B72C58CFBB9E4E0489CA97 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4E15C219578C2BB21FCF502F /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		28981C58972EA97311EA21C6 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				0C777F61D25B26F975265FBE /* FlowkitIOSApp.swift in Sources */,
+				40B029A3AA9794C77CB208E0 /* IOSDesignTokens.swift in Sources */,
 				268614470E3CA512FB3FCF9F /* IOSModel.swift in Sources */,
+				1D96BFA2BB19721016B29387 /* IOSOnboardingSheet.swift in Sources */,
 				430D148706BAF51C0D45BBBC /* IOSRootView.swift in Sources */,
+				A0F7C9D7A8CE6CF41108EE16 /* IOSScanSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -253,22 +443,86 @@
 			buildActionMask = 2147483647;
 			files = (
 				3A6DDA3AE676AB9B35D2A2AD /* AppModel+Actions.swift in Sources */,
+				9528189C3230FD0CC0B163C8 /* AppModel+Assistant.swift in Sources */,
 				9334FBB46B73B4197E96B75E /* AppModel.swift in Sources */,
+				E434426FECDD4727FC8362B9 /* AssistantWorkspaceView.swift in Sources */,
 				F7906175D87907A29C40E97A /* Components.swift in Sources */,
 				79B3A5A1835CDA543AE632AE /* ComposerView.swift in Sources */,
 				08E10D7002DDD5DD59E20015 /* ContentView.swift in Sources */,
+				2C1648635D788E454B1BF432 /* DesignTokens.swift in Sources */,
+				FCE76D46DBD1DCC6193BC4FC /* Distribution.swift in Sources */,
 				4161F49C8A1BFD041ACE768A /* FlowkitMacApp.swift in Sources */,
 				EB684C95A98DFBD420FD9A81 /* InspectorPane.swift in Sources */,
+				621F8EFA1E439B2B5B79AFD4 /* MCPBridgeServer.swift in Sources */,
+				36A518E19EEA6FC15B960734 /* MCPSetupSheet.swift in Sources */,
+				A48577B09C1A88100FF9A42A /* ManualProxySheet.swift in Sources */,
 				5AEA87FEA37B48C2B809EC82 /* Onboarding.swift in Sources */,
+				54D7C554AC2B44BCB037BAB8 /* PhoneQXImportSheet.swift in Sources */,
 				12F95FDB3C9B706B50F352AE /* PhoneSheet.swift in Sources */,
 				C08C52665D74C26887595738 /* RulesWindow.swift in Sources */,
 				A58BC02665C01385CE036816 /* SystemProxy.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E5F4DE34AF9BBF54BAA49955 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				84C7745F6BD9B29282AE7444 /* AppModel+Actions.swift in Sources */,
+				C85DDF7FDE5A02FFF60B429D /* AppModel+Assistant.swift in Sources */,
+				C11809C2BC28E0CC1DB35715 /* AppModel.swift in Sources */,
+				1EF1E9E686E5527A17293103 /* AssistantWorkspaceView.swift in Sources */,
+				62D90D1BAD831276BDF88461 /* Components.swift in Sources */,
+				F9B6B0752694B72D24EDE433 /* ComposerView.swift in Sources */,
+				393B6AFAA9BA6C12397A6184 /* ContentView.swift in Sources */,
+				C0F44CA3DFC55727EC0B4F0D /* DesignTokens.swift in Sources */,
+				FE1CC5D5FC6C04F57DE202BA /* Distribution.swift in Sources */,
+				F8B9CCD7E9494E0C8B6F2807 /* FlowkitMacApp.swift in Sources */,
+				1623EA7A59C35A9348901B5E /* InspectorPane.swift in Sources */,
+				73B21DB5AD48B2E4F2D0A683 /* MCPBridgeServer.swift in Sources */,
+				BB54BA395A3FEBDAB0F3E776 /* MCPSetupSheet.swift in Sources */,
+				7C0BAEBDE08CBC84CB1C1B62 /* ManualProxySheet.swift in Sources */,
+				98B7E91D6F7BA47731DF2557 /* Onboarding.swift in Sources */,
+				D4F131ED35B740C77AD26F1D /* PhoneQXImportSheet.swift in Sources */,
+				423A701AD2E1C4D1D9B93C43 /* PhoneSheet.swift in Sources */,
+				F05CB57BC21C980D4A47DB76 /* RulesWindow.swift in Sources */,
+				64D92B6C65DABA06F78AE983 /* SystemProxy.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		F1F2848AB4718E3BBEC00121 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A37348436F2F9D1C9DCAA4D6 /* FlowkitMCP */;
+			targetProxy = 7C46FBE7512075143E5B1577 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		01D8B5C7FD0A66E43AFD8A89 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Apps/FlowkitMacStore.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = CMM5C9RFHX;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Apps/FlowkitMac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.uric.flowkit;
+				PRODUCT_NAME = Flowkit;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) APP_STORE";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 		128ADC5325658553EC6AB143 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -309,6 +563,46 @@
 			};
 			name = Release;
 		};
+		76D20E16C23C478F83B2A39B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.flowkit.FlowkitMCP;
+				PRODUCT_NAME = "flowkit-mcp";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		B61AC6BB206D513305450460 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Apps/FlowkitMacStore.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = CMM5C9RFHX;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Apps/FlowkitMac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.uric.flowkit;
+				PRODUCT_NAME = Flowkit;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) APP_STORE";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
 		C728E0A9BCB43CE92E66587F /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -343,7 +637,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -402,7 +696,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -434,19 +728,41 @@
 			};
 			name = Debug;
 		};
+		ED29EE4C62000EDDE1D0D7F5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.flowkit.FlowkitMCP;
+				PRODUCT_NAME = "flowkit-mcp";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 		ED9A7BD8571B2477497600D2 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = CMM5C9RFHX;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Apps/FlowkitIOS/Info.plist;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.flowkit.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = com.uric.flowkit;
 				PRODUCT_NAME = Flowkit;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -460,14 +776,18 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = CMM5C9RFHX;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Apps/FlowkitIOS/Info.plist;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.flowkit.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = com.uric.flowkit;
 				PRODUCT_NAME = Flowkit;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -479,11 +799,29 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		07E7208F1A22FD4FDA01F56C /* Build configuration list for PBXNativeTarget "FlowkitMacStore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B61AC6BB206D513305450460 /* Debug */,
+				01D8B5C7FD0A66E43AFD8A89 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		0B952EF55A955A408E172DC7 /* Build configuration list for PBXNativeTarget "FlowkitMac" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				128ADC5325658553EC6AB143 /* Debug */,
 				38B76D47DE2A59774F0D1591 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		69742B3427A46E0DCE2CD359 /* Build configuration list for PBXNativeTarget "FlowkitMCP" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				76D20E16C23C478F83B2A39B /* Debug */,
+				ED29EE4C62000EDDE1D0D7F5 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -516,7 +854,15 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		0464E8B3E95AD8869D161BBA /* FlowCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FlowCore;
+		};
 		1E869E1D8E0BE8951B2E7703 /* FlowCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FlowCore;
+		};
+		4D903007859B26825059E94A /* FlowCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FlowCore;
 		};

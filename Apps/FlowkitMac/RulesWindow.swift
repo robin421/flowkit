@@ -7,41 +7,54 @@ struct RulesWindow: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $model.rulesCategory) {
-                Section("规则") {
+                Section("改包规则") {
                     ForEach(RuleKind.allCases, id: \.self) { kind in
-                        Label {
-                            HStack {
+                        HStack(spacing: 10) {
+                            AppIconSquare(symbol: Self.symbol(kind), color: Self.tint(kind), size: 24)
+                            VStack(alignment: .leading, spacing: 1) {
                                 Text(kind.title)
-                                Spacer()
-                                let rules = model.rules.filter { $0.kind == kind }
-                                if !rules.isEmpty {
-                                    Text("\(rules.filter(\.enabled).count)/\(rules.count)")
-                                        .foregroundStyle(.secondary)
-                                        .monospacedDigit()
-                                }
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text(Self.shortHint(kind))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(FlowColors.inkSecondary)
+                                    .lineLimit(1)
                             }
-                        } icon: {
-                            Image(systemName: Self.symbol(kind))
+                            Spacer(minLength: 4)
+                            let rules = model.rules.filter { $0.kind == kind }
+                            if !rules.isEmpty {
+                                Text("\(rules.filter(\.enabled).count)/\(rules.count)")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(FlowColors.inkSecondary)
+                                    .monospacedDigit()
+                            }
                         }
+                        .padding(.vertical, 2)
                         .tag(RulesCategory.kind(kind))
                     }
                 }
                 Section("连接") {
-                    Label {
-                        HStack {
-                            Text("不解密")
-                            Spacer()
-                            if !model.bypassHosts.isEmpty {
-                                Text("\(model.bypassHosts.count)").foregroundStyle(.secondary)
-                            }
+                    HStack(spacing: 10) {
+                        AppIconSquare(symbol: "lock.shield.fill", color: FlowColors.grayTile, size: 24)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("不解密旁路")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text("跳过证书固定 App")
+                                .font(.system(size: 11))
+                                .foregroundStyle(FlowColors.inkSecondary)
+                                .lineLimit(1)
                         }
-                    } icon: {
-                        Image(systemName: "lock.shield")
+                        Spacer(minLength: 4)
+                        if !model.bypassHosts.isEmpty {
+                            Text("\(model.bypassHosts.count)")
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(FlowColors.inkSecondary)
+                        }
                     }
+                    .padding(.vertical, 2)
                     .tag(RulesCategory.bypass)
                 }
             }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
+            .navigationSplitViewColumnWidth(min: 205, ideal: 230, max: 280)
         } content: {
             switch model.rulesCategory ?? .kind(.rewrite) {
             case .kind(let kind):
@@ -59,15 +72,13 @@ struct RulesWindow: View {
                     .id(id)
             } else if case .bypass = model.rulesCategory {
                 ContentUnavailableView("不解密的主机", systemImage: "lock.shield", description: Text("证书固定（Pinning）的 App、银行和系统服务放在这里，Flowkit 只转发不解密，避免它们报错。"))
+            } else if case .kind(let kind) = model.rulesCategory ?? .kind(.rewrite) {
+                RuleTemplateGallery(kind: kind)
             } else {
                 ContentUnavailableView {
                     Label(Self.title(model.rulesCategory), systemImage: "slider.horizontal.3")
                 } description: {
                     Text(Self.explain(model.rulesCategory))
-                } actions: {
-                    if case .kind(let kind) = model.rulesCategory ?? .kind(.rewrite) {
-                        Button("添加\(kind.title)规则") { model.addRule(kind: kind) }
-                    }
                 }
             }
         }
@@ -97,6 +108,24 @@ struct RulesWindow: View {
         }
     }
 
+    static func tint(_ kind: RuleKind) -> Color {
+        switch kind {
+        case .rewrite: return FlowColors.indigo
+        case .mapLocal: return FlowColors.teal
+        case .mapRemote: return FlowColors.blue
+        case .breakpoint: return FlowColors.orange
+        }
+    }
+
+    static func shortHint(_ kind: RuleKind) -> String {
+        switch kind {
+        case .rewrite: return "改头、替换正文、状态码"
+        case .mapLocal: return "本地假数据 Mock"
+        case .mapRemote: return "切测试服 / localhost"
+        case .breakpoint: return "命中暂停手动修改"
+        }
+    }
+
     static func title(_ category: RulesCategory?) -> String {
         if case .kind(let kind) = category ?? .kind(.rewrite) { return kind.title }
         return "不解密"
@@ -116,6 +145,8 @@ struct RulesWindow: View {
 private struct RuleList: View {
     @EnvironmentObject private var model: AppModel
     var kind: RuleKind
+    /// Rules are user-made, so deleting one always asks first.
+    @State private var ruleToDelete: RewriteRule?
 
     var body: some View {
         let rules = model.rules.filter { $0.kind == kind }
@@ -142,7 +173,7 @@ private struct RuleList: View {
                         Button("上移") { model.moveRule(rule.id, delta: -1) }
                         Button("下移") { model.moveRule(rule.id, delta: 1) }
                         Divider()
-                        Button("删除", role: .destructive) { model.deleteRule(rule.id) }
+                        Button("删除", role: .destructive) { ruleToDelete = rule }
                     }
                 }
             }
@@ -153,13 +184,23 @@ private struct RuleList: View {
             }
             Divider()
             HStack(spacing: 10) {
-                Button { model.addRule(kind: kind) } label: { Image(systemName: "plus") }
-                    .help("添加")
+                Menu {
+                    Button("空白\(kind.title)规则") { model.addRule(kind: kind) }
+                    let templates = RuleTemplate.templates(for: kind)
+                    if !templates.isEmpty {
+                        Divider()
+                        ForEach(templates) { tpl in
+                            Button("模板：\(tpl.title)") { model.addRule(from: tpl) }
+                        }
+                    }
+                } label: { Image(systemName: "plus") }
+                    .menuIndicator(.hidden)
+                    .help("新建空白规则或使用场景模板")
                 Button {
-                    if let id = model.selectedRuleID { model.deleteRule(id) }
+                    ruleToDelete = model.rules.first { $0.id == model.selectedRuleID }
                 } label: { Image(systemName: "minus") }
                     .disabled(model.selectedRuleID == nil)
-                    .help("删除")
+                    .help("删除所选规则")
                 Button {
                     if let id = model.selectedRuleID { model.moveRule(id, delta: -1) }
                 } label: { Image(systemName: "chevron.up") }
@@ -172,6 +213,19 @@ private struct RuleList: View {
             }
             .buttonStyle(.borderless)
             .padding(8)
+        }
+        .confirmationDialog(
+            "删除规则「\(ruleToDelete.map { $0.name.isEmpty ? "未命名" : $0.name } ?? "")」？",
+            isPresented: Binding(get: { ruleToDelete != nil }, set: { if !$0 { ruleToDelete = nil } }),
+            presenting: ruleToDelete
+        ) { rule in
+            Button("删除", role: .destructive) {
+                model.deleteRule(rule.id)
+                ruleToDelete = nil
+            }
+            Button("取消", role: .cancel) { ruleToDelete = nil }
+        } message: { _ in
+            Text("删除后无法恢复。")
         }
     }
 
@@ -216,6 +270,22 @@ private struct RuleEditor: View {
 
     var body: some View {
         Form {
+            Section {
+                HStack(alignment: .top, spacing: 10) {
+                    AppIconSquare(symbol: RulesWindow.symbol(rule.kind), color: RulesWindow.tint(rule.kind), size: 28)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("规则效果预览")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(FlowColors.inkSecondary)
+                        Text(rule.naturalLanguageSummary)
+                            .font(.system(size: 13))
+                            .foregroundStyle(FlowColors.inkPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 2)
+            }
             Section {
                 HStack {
                     TextField("名称", text: $rule.name)
@@ -499,5 +569,138 @@ private struct NamesField: View {
                     .map { $0.trimmingCharacters(in: .whitespaces) }
                     .filter { !$0.isEmpty }
             }
+    }
+}
+
+// MARK: - Rule Template Gallery & Natural Language Summary
+
+private struct RuleTemplateGallery: View {
+    @EnvironmentObject private var model: AppModel
+    var kind: RuleKind
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 14) {
+                    AppIconSquare(symbol: RulesWindow.symbol(kind), color: RulesWindow.tint(kind), size: 42)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(kind.title)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(FlowColors.inkPrimary)
+                        Text(RulesWindow.explain(.kind(kind)))
+                            .font(.system(size: 13))
+                            .foregroundStyle(FlowColors.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Button {
+                        model.addRule(kind: kind)
+                    } label: {
+                        Label("新建空白规则", systemImage: "plus")
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+
+                let templates = RuleTemplate.templates(for: kind)
+                if !templates.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("常用场景模板（点一下立即生成可编辑规则）")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(FlowColors.inkSecondary)
+
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                            ForEach(templates) { tpl in
+                                Button {
+                                    model.addRule(from: tpl)
+                                } label: {
+                                    HStack(alignment: .top, spacing: 12) {
+                                        AppIconSquare(symbol: tpl.symbol, color: RulesWindow.tint(kind), size: 32)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(tpl.title)
+                                                .font(.system(size: 13.5, weight: .semibold))
+                                                .foregroundStyle(FlowColors.inkPrimary)
+                                            Text(tpl.subtitle)
+                                                .font(.system(size: 12))
+                                                .foregroundStyle(FlowColors.inkSecondary)
+                                                .multilineTextAlignment(.leading)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(14)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(FlowColors.surface, in: RoundedRectangle(cornerRadius: FlowRadius.card, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: FlowRadius.card, style: .continuous)
+                                            .strokeBorder(FlowColors.hairline, lineWidth: 0.5)
+                                    )
+                                    .shadow(color: Color.black.opacity(0.04), radius: 3, y: 1)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(FlowColors.canvas)
+    }
+}
+
+extension RewriteRule {
+    var naturalLanguageSummary: String {
+        let methodText = (method?.isEmpty == false) ? method! : "任意方法"
+        let hostText = hostPattern.isEmpty ? "任意域名" : hostPattern
+        let pathText = pathPattern.isEmpty ? "任意路径" : pathPattern
+        let target = "当 \(methodText) 请求匹配 \(hostText)\(pathPattern.isEmpty ? "" : " · \(pathText)") 时，"
+
+        switch kind {
+        case .rewrite:
+            var actions: [String] = []
+            if !requestHeaderSet.isEmpty { actions.append("设置 \(requestHeaderSet.count) 个请求头") }
+            if !requestHeaderRemove.isEmpty { actions.append("删除请求头") }
+            if !queryParamSet.isEmpty { actions.append("设置 URL 参数") }
+            if requestBody != nil { actions.append("整段替换请求正文") }
+            else if !requestBodyReplacements.isEmpty { actions.append("按规则替换请求正文") }
+            if let code = statusOverride { actions.append("将状态码改为 \(code)") }
+            if !responseHeaderSet.isEmpty { actions.append("设置 \(responseHeaderSet.count) 个响应头") }
+            if responseBody != nil { actions.append("整段替换响应正文") }
+            else if !responseBodyReplacements.isEmpty {
+                let first = responseBodyReplacements[0]
+                if !first.find.isEmpty {
+                    actions.append("将响应正文中的「\(first.find)」替换为「\(first.replace)」")
+                } else {
+                    actions.append("按规则替换响应正文")
+                }
+            }
+            if breakOnRequest || breakOnResponse { actions.append("并触发断点暂停") }
+            return target + (actions.isEmpty ? "尚未配置改写动作，请在下方添加修改项。" : "自动" + actions.joined(separator: "、") + "。")
+
+        case .mapLocal:
+            let code = statusOverride ?? 200
+            if let path = localFilePath, !path.isEmpty {
+                let name = (path as NSString).lastPathComponent
+                return target + "不连真实服务器，直接返回本地文件 \(name)（状态码 \(code)）。"
+            }
+            return target + "不连真实服务器，直接返回下方填写的本地正文（状态码 \(code)）。"
+
+        case .mapRemote:
+            if remoteHost.isEmpty {
+                return target + "请在下方填写目标主机（如 127.0.0.1），即可将流量转发过去。"
+            }
+            let scheme = remoteScheme.isEmpty ? "原协议" : remoteScheme
+            let port = remotePort.map { ":\($0)" } ?? ""
+            let path = remotePath.isEmpty ? "" : remotePath
+            return target + "透明转发到 \(scheme)://\(remoteHost)\(port)\(path)。"
+
+        case .breakpoint:
+            let phases: [String] = [breakOnRequest ? "请求发出前" : nil, breakOnResponse ? "响应返回前" : nil].compactMap { $0 }
+            if phases.isEmpty {
+                return target + "请勾选至少一个断点阶段（请求或响应）。"
+            }
+            return target + "在\(phases.joined(separator: "和"))暂停等待，让你手动编辑头部、正文或状态码后再放行。"
+        }
     }
 }

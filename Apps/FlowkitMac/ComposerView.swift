@@ -9,13 +9,30 @@ struct ComposerView: View {
     var body: some View {
         NavigationSplitView {
             List {
-                Section {
+                Section("快速开始") {
                     Button {
                         model.newComposer()
                     } label: {
-                        Label("新请求", systemImage: "plus")
+                        Label("新建空白请求", systemImage: "plus.circle.fill")
                     }
                     .buttonStyle(.borderless)
+                    if let selected = model.selected {
+                        Button {
+                            model.loadComposer(from: selected)
+                        } label: {
+                            Label("导入主窗口选中请求", systemImage: "arrow.down.doc")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    ForEach(ComposerTemplate.allCases) { tpl in
+                        Button {
+                            model.loadComposerTemplate(tpl)
+                        } label: {
+                            Label(tpl.title, systemImage: "sparkles")
+                                .foregroundStyle(FlowColors.inkSecondary)
+                        }
+                        .buttonStyle(.borderless)
+                    }
                 }
                 Section("历史") {
                     if model.composerHistory.isEmpty {
@@ -96,6 +113,14 @@ struct ComposerView: View {
                 Toggle("经过 Flowkit（规则生效、记录到列表）", isOn: $model.composer.viaProxy)
                     .toggleStyle(.checkbox)
                     .font(.callout)
+                if model.composer.viaProxy && !model.running {
+                    Button("未在抓包 · 启动") {
+                        Task { await model.start() }
+                    }
+                    .controlSize(.small)
+                    .buttonStyle(.borderedProminent)
+                    .tint(FlowColors.orange)
+                }
             }
             .padding(.horizontal, 10)
             Divider().padding(.top, 6)

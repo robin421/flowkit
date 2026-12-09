@@ -8,6 +8,81 @@ enum RulesCategory: Hashable {
     case bypass
 }
 
+enum RuleTemplate: String, CaseIterable, Identifiable {
+    case rewriteReplaceJSON
+    case rewriteAddHeader
+    case rewriteMock500
+    case mapLocalJSON
+    case mapLocalFile
+    case mapRemoteLocalhost
+    case breakpointResponse
+
+    var id: String { rawValue }
+
+    var kind: RuleKind {
+        switch self {
+        case .rewriteReplaceJSON, .rewriteAddHeader, .rewriteMock500: return .rewrite
+        case .mapLocalJSON, .mapLocalFile: return .mapLocal
+        case .mapRemoteLocalhost: return .mapRemote
+        case .breakpointResponse: return .breakpoint
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .rewriteReplaceJSON: return "替换响应 JSON 字段"
+        case .rewriteAddHeader: return "追加调试请求头"
+        case .rewriteMock500: return "模拟 500 服务端报错"
+        case .mapLocalJSON: return "Mock 一个 JSON 接口"
+        case .mapLocalFile: return "本地文件替换线上资源"
+        case .mapRemoteLocalhost: return "线上接口切到 localhost"
+        case .breakpointResponse: return "拦截响应手动改数据"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .rewriteReplaceJSON: return "把接口里的字段值替换掉，快速测会员或开关态"
+        case .rewriteAddHeader: return "为匹配请求自动注入 X-Debug 等自定义 Header"
+        case .rewriteMock500: return "强制把响应状态码改为 500，验证前端容错界面"
+        case .mapLocalJSON: return "不连服务器，直接返回自定义的 200 JSON 假数据"
+        case .mapLocalFile: return "用本机文件替代线上 JS / CSS / JSON 静态资源"
+        case .mapRemoteLocalhost: return "将生产域名 API 透明转发到本机 3000 端口服务"
+        case .breakpointResponse: return "接口返回前自动暂停，修改正文或状态码再放行"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .rewriteReplaceJSON: return "curlybraces"
+        case .rewriteAddHeader: return "tag"
+        case .rewriteMock500: return "exclamationmark.triangle"
+        case .mapLocalJSON: return "doc.text"
+        case .mapLocalFile: return "folder.badge.gearshape"
+        case .mapRemoteLocalhost: return "arrow.triangle.branch"
+        case .breakpointResponse: return "pause.circle"
+        }
+    }
+
+    static func templates(for kind: RuleKind) -> [RuleTemplate] {
+        allCases.filter { $0.kind == kind }
+    }
+}
+
+enum ComposerTemplate: String, CaseIterable, Identifiable {
+    case getJSON
+    case postJSON
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .getJSON: return "示例：GET 请求"
+        case .postJSON: return "示例：POST JSON"
+        }
+    }
+}
+
 enum ComposerBodyMode: String, CaseIterable, Identifiable {
     case none = "无"
     case json = "JSON"
@@ -95,6 +170,30 @@ extension AppModel {
         composerResult = nil
     }
 
+    func loadComposerTemplate(_ template: ComposerTemplate) {
+        var state = ComposerState()
+        switch template {
+        case .getJSON:
+            state.method = "GET"
+            state.url = "https://httpbin.org/get"
+            state.query = [EditableRow(name: "from", value: "flowkit")]
+            state.headers = [EditableRow(name: "Accept", value: "application/json")]
+            state.bodyMode = .none
+        case .postJSON:
+            state.method = "POST"
+            state.url = "https://httpbin.org/post"
+            state.headers = [
+                EditableRow(name: "Accept", value: "application/json"),
+                EditableRow(name: "Content-Type", value: "application/json"),
+            ]
+            state.bodyMode = .json
+            state.body = "{\n  \"name\": \"flowkit\",\n  \"debug\": true\n}"
+        }
+        state.viaProxy = running
+        composer = state
+        composerResult = nil
+    }
+
     func sendComposer() async {
         let state = composer
         guard let url = state.resolvedURL else {
@@ -173,6 +272,78 @@ extension AppModel {
         selectedRuleID = rule.id
         rulesCategory = .kind(kind)
         pushRuntime()
+    }
+
+    func addRule(from template: RuleTemplate) {
+        var rule: RewriteRule
+        switch template {
+        case .rewriteReplaceJSON:
+            rule = RewriteRule(
+                kind: .rewrite,
+                name: "替换响应 JSON 字段",
+                hostPattern: "*.example.com",
+                pathPattern: "/api/*",
+                responseBodyReplacements: [BodyReplacement(find: "\"vip\":false", replace: "\"vip\":true")]
+            )
+        case .rewriteAddHeader:
+            rule = RewriteRule(
+                kind: .rewrite,
+                name: "追加调试请求头",
+                hostPattern: "*.example.com",
+                pathPattern: "/api/*",
+                requestHeaderSet: [Header(name: "X-Debug", value: "1")]
+            )
+        case .rewriteMock500:
+            rule = RewriteRule(
+                kind: .rewrite,
+                name: "模拟 500 异常",
+                hostPattern: "*.example.com",
+                pathPattern: "/api/checkout",
+                statusOverride: 500
+            )
+        case .mapLocalJSON:
+            rule = RewriteRule(
+                kind: .mapLocal,
+                name: "本地 JSON Mock",
+                hostPattern: "api.example.com",
+                pathPattern: "/v1/feed",
+                responseBody: "{\n  \"ok\": true,\n  \"items\": [\n    { \"id\": 1, \"title\": \"本地 Mock 数据\" }\n  ]\n}",
+                responseContentType: "application/json; charset=utf-8",
+                statusOverride: 200
+            )
+        case .mapLocalFile:
+            rule = RewriteRule(
+                kind: .mapLocal,
+                name: "本地文件替换线上资源",
+                hostPattern: "cdn.example.com",
+                pathPattern: "/app.js",
+                statusOverride: 200
+            )
+        case .mapRemoteLocalhost:
+            rule = RewriteRule(
+                enabled: false,
+                kind: .mapRemote,
+                name: "转发到本机 localhost:3000",
+                hostPattern: "api.example.com",
+                pathPattern: "/api/*",
+                remoteScheme: "http",
+                remoteHost: "127.0.0.1",
+                remotePort: 3000
+            )
+        case .breakpointResponse:
+            rule = RewriteRule(
+                kind: .breakpoint,
+                name: "拦截接口响应",
+                hostPattern: "api.example.com",
+                pathPattern: "/api/*",
+                breakOnResponse: true
+            )
+        }
+        rules.append(rule)
+        selectedRuleID = rule.id
+        rulesCategory = .kind(rule.kind)
+        pushRuntime()
+        statusMessage = "已创建模板规则「\(rule.name)」，可按需修改域名与路径"
     }
 
     func updateRule(_ rule: RewriteRule) {

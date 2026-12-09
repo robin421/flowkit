@@ -16,20 +16,20 @@ struct StatusMark: View {
 
     static func color(_ flow: Flow) -> Color {
         switch flow.phase {
-        case .waitingBreakpoint: return .orange
-        case .failed, .dropped: return .red
-        case .active: return .yellow
+        case .waitingBreakpoint: return FlowColors.orange
+        case .failed, .dropped: return FlowColors.red
+        case .active: return FlowColors.orange
         case .complete: return statusColor(flow.statusCode)
         }
     }
 
     static func statusColor(_ code: Int?) -> Color {
         switch code ?? 0 {
-        case 200..<300: return .green
-        case 300..<400: return .blue
-        case 400..<500: return .orange
-        case 500..<600: return .red
-        default: return .secondary
+        case 200..<300: return FlowColors.green
+        case 300..<400: return FlowColors.blue
+        case 400..<500: return FlowColors.orange
+        case 500..<600: return FlowColors.red
+        default: return FlowColors.inkSecondary
         }
     }
 }
@@ -57,16 +57,7 @@ struct MethodText: View {
             .foregroundStyle(Self.color(method))
     }
 
-    static func color(_ method: String) -> Color {
-        switch method.uppercased() {
-        case "GET": return .blue
-        case "POST": return .green
-        case "PUT", "PATCH": return .orange
-        case "DELETE": return .red
-        case "CONNECT": return .secondary
-        default: return .purple
-        }
-    }
+    static func color(_ method: String) -> Color { MethodBadge.color(method) }
 }
 
 struct FlowBadges: View {
@@ -74,12 +65,12 @@ struct FlowBadges: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if flow.phase == .waitingBreakpoint { Badge(text: "断点", tint: .orange) }
-            if flow.mappedNote?.hasPrefix("Map Local") == true { Badge(text: "Local", tint: .pink) }
-            if flow.mappedNote?.hasPrefix("Map Remote") == true { Badge(text: "Remote", tint: .purple) }
-            if flow.rewritten && flow.mappedNote == nil { Badge(text: "改写", tint: .teal) }
-            if flow.isReplay { Badge(text: "重放", tint: .indigo) }
-            if flow.breakpointNote == "旁路，未解密" { Badge(text: "未解密", tint: .gray) }
+            if flow.phase == .waitingBreakpoint { Badge(text: "断点", tint: FlowColors.orange) }
+            if flow.mappedNote?.hasPrefix("Map Local") == true { Badge(text: "本地 Mock", tint: FlowColors.teal) }
+            if flow.mappedNote?.hasPrefix("Map Remote") == true { Badge(text: "转发", tint: FlowColors.indigo) }
+            if flow.rewritten && flow.mappedNote == nil { Badge(text: "改写", tint: FlowColors.indigo) }
+            if flow.isReplay { Badge(text: "重放", tint: FlowColors.blue) }
+            if flow.breakpointNote == "旁路，未解密" { Badge(text: "未解密", tint: FlowColors.inkSecondary) }
         }
     }
 }
@@ -268,6 +259,7 @@ struct RowEditor: View {
                         } label: {
                             Image(systemName: "minus.circle")
                         }
+                        .help("删除这一行")
                         .buttonStyle(.borderless)
                         .foregroundStyle(.secondary)
                     }
@@ -469,6 +461,30 @@ struct FlowActionsMenu: View {
     var body: some View {
         let flows = model.flows.filter { ids.contains($0.id) }
         if let flow = flows.first, flows.count == 1 {
+            Button("一键 Mock（Map Local）…") {
+                model.addMapLocal(for: flow)
+                openWindow(id: "rules")
+            }
+            Menu("添加断点") {
+                Button("请求断点") { model.addBreakpoint(for: flow, request: true, response: false) }
+                Button("响应断点") { model.addBreakpoint(for: flow, request: false, response: true) }
+                Button("请求和响应") { model.addBreakpoint(for: flow, request: true, response: true) }
+            }
+            Button("添加重写规则…") {
+                model.addRewrite(for: flow)
+                openWindow(id: "rules")
+            }
+            Button("转发到其他主机（Map Remote）…") {
+                model.addMapRemote(for: flow)
+                openWindow(id: "rules")
+            }
+            Divider()
+            Button("重放请求") { Task { await model.quickReplay(flow) } }
+            Button("在 API 调试器中编辑…") {
+                model.loadComposer(from: flow)
+                openWindow(id: "composer")
+            }
+            Divider()
             Button("复制 URL") { model.copy(flow.urlString) }
             Menu("复制为代码") {
                 ForEach(CodeExport.Language.allCases) { language in
@@ -477,30 +493,6 @@ struct FlowActionsMenu: View {
             }
             Button("复制响应正文") {
                 model.copy(Inspect.bodyText(flow.responseFinal ?? flow.responseOriginal) ?? "", note: "已复制响应正文")
-            }
-            Divider()
-            Button("重放") { Task { await model.quickReplay(flow) } }
-            Button("编辑后发送…") {
-                model.loadComposer(from: flow)
-                openWindow(id: "composer")
-            }
-            Divider()
-            Menu("断点") {
-                Button("请求断点") { model.addBreakpoint(for: flow, request: true, response: false) }
-                Button("响应断点") { model.addBreakpoint(for: flow, request: false, response: true) }
-                Button("请求和响应") { model.addBreakpoint(for: flow, request: true, response: true) }
-            }
-            Button("Map Local（用这个响应做本地文件）…") {
-                model.addMapLocal(for: flow)
-                openWindow(id: "rules")
-            }
-            Button("Map Remote（转发到其他主机）…") {
-                model.addMapRemote(for: flow)
-                openWindow(id: "rules")
-            }
-            Button("添加重写规则…") {
-                model.addRewrite(for: flow)
-                openWindow(id: "rules")
             }
             Button("不解密 \(flow.host)") { model.addBypass(flow.host) }
             Divider()
@@ -516,7 +508,7 @@ struct FlowActionsMenu: View {
             }
             Button("导出所选为 HAR…") { model.exportHAR(ids) }
             Divider()
-            Button("删除\(flows.count > 1 ? " \(flows.count) 条" : "")", role: .destructive) { model.delete(ids) }
+            Button("删除\(flows.count > 1 ? " \(flows.count) 条" : "")", role: .destructive) { model.requestDelete(ids) }
         }
     }
 }
