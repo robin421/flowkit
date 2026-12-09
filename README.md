@@ -29,6 +29,19 @@ A native macOS, iOS & Android HTTP(S) debugging proxy: capture, inspect, rewrite
 
 需要 macOS 14 或更新版本。
 
+### App Store 版与 DMG 版的区别
+
+iOS 版和 Mac App Store 版在 App Store 上的名称是「Flowkit - HTTPS 抓包助手」。Mac App Store 版运行在 App 沙盒里，所以：
+
+| 功能 | DMG 版 | Mac App Store 版 |
+| --- | --- | --- |
+| 系统代理 | 一键接管，退出时自动还原 | 按引导在「系统设置 → 网络」里手动设置；Flowkit 实时检测是否已生效，退出前若代理仍指向 Flowkit 会提醒关闭 |
+| 信任根证书 | 一键信任 | 先尝试一键信任；不行时引导在「钥匙串访问」里设为「始终信任」 |
+| AI 助手与 MCP 接入 | 有 | 没有（沙盒不能运行外部助手程序），只提供完整抓包界面 |
+| 抓包、改包、断点、手机抓包等其他功能 | 有 | 有 |
+
+隐私政策：<https://sites.google.com/view/flowkit-privacy-policy>
+
 ## 从源码构建
 
 ```bash
@@ -54,7 +67,7 @@ adb shell am start -n dev.flowkit.android/.MainActivity --ez demo true   # 离�
 | 路径 | 内容 |
 | --- | --- |
 | `Packages/FlowCore` | 代理核心：MITM、规则引擎、Map Local/Remote、HAR、代码导出、会话 |
-| `Apps/FlowkitMac` | macOS 应用 |
+| `Apps/FlowkitMac` | macOS 应用（`FlowkitMac` 目标出 DMG 版，`FlowkitMacStore` 目标出 App Store 沙盒版，两者共用源码，用 `APP_STORE` 编译条件区分） |
 | `Apps/FlowkitIOS` | iOS 查看端 |
 | `Apps/FlowkitAndroid` | Android 查看端（Kotlin + Compose，功能与 iOS 端一致） |
 
