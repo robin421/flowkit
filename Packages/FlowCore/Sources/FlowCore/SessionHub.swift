@@ -10,8 +10,21 @@ public final class SessionHub: @unchecked Sendable {
     private var flows: [UUID: Flow] = [:]
     private var sockets: [ObjectIdentifier: Channel] = [:]
     private var listeners: [UUID: @Sendable (LiveEnvelope) -> Void] = [:]
+    private var socketObserver: (@Sendable (Int) -> Void)?
 
     public init() {}
+
+    public var socketCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return sockets.count
+    }
+
+    func setSocketObserver(_ observer: (@Sendable (Int) -> Void)?) {
+        lock.lock()
+        socketObserver = observer
+        lock.unlock()
+    }
 
     public func flow(_ id: UUID) -> Flow? {
         lock.lock()
@@ -79,14 +92,20 @@ public final class SessionHub: @unchecked Sendable {
         lock.lock()
         sockets[ObjectIdentifier(channel)] = channel
         let current = order.compactMap { flows[$0] }.reversed()
+        let count = sockets.count
+        let observer = socketObserver
         lock.unlock()
         send(LiveEnvelope(type: "snapshot", flows: Array(current)), to: channel)
+        observer?(count)
     }
 
     func removeSocket(_ channel: Channel) {
         lock.lock()
         sockets[ObjectIdentifier(channel)] = nil
+        let count = sockets.count
+        let observer = socketObserver
         lock.unlock()
+        observer?(count)
     }
 
     private func dispatch(_ envelope: LiveEnvelope, listeners: [@Sendable (LiveEnvelope) -> Void], channels: [Channel]) {

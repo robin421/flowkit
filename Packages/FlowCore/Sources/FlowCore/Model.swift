@@ -80,6 +80,8 @@ public struct Flow: Codable, Identifiable, Hashable, Sendable, Equatable {
     /// Set when Map Local / Map Remote handled this flow.
     public var mappedNote: String?
     public var timing: FlowTiming?
+    /// IDs of trial `QXRuleBundle` instances that matched and intercepted/rewrote this flow.
+    public var matchedBundleIDs: [UUID]?
 
     public init(
         id: UUID = UUID(),
@@ -101,7 +103,8 @@ public struct Flow: Codable, Identifiable, Hashable, Sendable, Equatable {
         breakpointNote: String? = nil,
         source: FlowSource = .proxy,
         mappedNote: String? = nil,
-        timing: FlowTiming? = nil
+        timing: FlowTiming? = nil,
+        matchedBundleIDs: [UUID]? = nil
     ) {
         self.id = id
         self.startedAt = startedAt
@@ -123,6 +126,7 @@ public struct Flow: Codable, Identifiable, Hashable, Sendable, Equatable {
         self.source = source
         self.mappedNote = mappedNote
         self.timing = timing
+        self.matchedBundleIDs = matchedBundleIDs
     }
 
     public var urlString: String {

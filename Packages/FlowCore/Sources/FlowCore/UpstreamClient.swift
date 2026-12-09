@@ -2,6 +2,49 @@ import Foundation
 import Network
 import Security
 
+public struct UpstreamProxy: Codable, Sendable, Equatable {
+    public enum Scheme: String, Codable, Sendable, CaseIterable, Identifiable {
+        case http
+        case socks5
+
+        public var id: String { rawValue }
+
+        public var title: String {
+            switch self {
+            case .http: return "HTTP"
+            case .socks5: return "SOCKS5"
+            }
+        }
+    }
+
+    public var scheme: Scheme
+    public var host: String
+    public var port: Int
+    public var username: String
+    public var password: String
+    public var bypassLocal: Bool
+
+    public init(
+        scheme: Scheme = .http,
+        host: String,
+        port: Int,
+        username: String = "",
+        password: String = "",
+        bypassLocal: Bool = true
+    ) {
+        self.scheme = scheme
+        self.host = host
+        self.port = port
+        self.username = username
+        self.password = password
+        self.bypassLocal = bypassLocal
+    }
+
+    public var displayAddress: String {
+        "\(scheme.title) \(host):\(port)"
+    }
+}
+
 struct UpstreamResult {
     var status: Int
     var headers: [Header]
@@ -18,9 +61,18 @@ enum UpstreamClient {
         tls: Bool,
         request: Data,
         expectBody: Bool,
-        extraCADer: [Data]
+        extraCADer: [Data],
+        upstreamProxy: UpstreamProxy? = nil,
+        localListenPort: Int = 0
     ) async throws -> UpstreamResult {
-        let connection = try open(host: host, port: port, tls: tls, extraCADer: extraCADer)
+        let connection = try open(
+            host: host,
+            port: port,
+            tls: tls,
+            extraCADer: extraCADer,
+            upstreamProxy: upstreamProxy,
+            localListenPort: localListenPort
+        )
         let began = Date()
         try await connect(connection)
         let connected = Date()
@@ -86,7 +138,14 @@ enum UpstreamClient {
         try await UpstreamClient.read(connection)
     }
 
-    static func open(host: String, port: Int, tls: Bool, extraCADer: [Data]) throws -> NWConnection {
+    static func open(
+        host: String,
+        port: Int,
+        tls: Bool,
+        extraCADer: [Data],
+        upstreamProxy: UpstreamProxy? = nil,
+        localListenPort: Int = 0
+    ) throws -> NWConnection {
         let endpointPort = NWEndpoint.Port(rawValue: UInt16(port)) ?? .https
         let parameters: NWParameters
         if tls {
@@ -99,8 +158,8 @@ enum UpstreamClient {
                 if !certificates.isEmpty {
                     SecTrustSetAnchorCertificates(secTrust, certificates as CFArray)
                     SecTrustSetAnchorCertificatesOnly(secTrust, false)
+                    SecTrustSetNetworkFetchAllowed(secTrust, false)
                 }
-                SecTrustSetNetworkFetchAllowed(secTrust, false)
                 var error: CFError?
                 complete(SecTrustEvaluateWithError(secTrust, &error))
             }, .global())
@@ -108,21 +167,95 @@ enum UpstreamClient {
         } else {
             parameters = .tcp
         }
+        if let proxy = upstreamProxy,
+           shouldUseUpstream(proxy, targetHost: host, targetPort: port, localListenPort: localListenPort),
+           let proxyPort = NWEndpoint.Port(rawValue: UInt16(proxy.port)) {
+            let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(proxy.host), port: proxyPort)
+            var config: Network.ProxyConfiguration
+            switch proxy.scheme {
+            case .http:
+                config = Network.ProxyConfiguration(httpCONNECTProxy: endpoint)
+            case .socks5:
+                config = Network.ProxyConfiguration(socksv5Proxy: endpoint)
+            }
+            if !proxy.username.isEmpty || !proxy.password.isEmpty {
+                config.applyCredential(username: proxy.username, password: proxy.password)
+            }
+            let privacy = NWParameters.PrivacyContext(description: "FlowkitUpstream")
+            privacy.proxyConfigurations = [config]
+            parameters.setPrivacyContext(privacy)
+        }
         return NWConnection(host: NWEndpoint.Host(host), port: endpointPort, using: parameters)
     }
 
-    private static func waitReady(_ connection: NWConnection) async throws {
+    static func shouldUseUpstream(
+        _ proxy: UpstreamProxy,
+        targetHost: String,
+        targetPort: Int,
+        localListenPort: Int
+    ) -> Bool {
+        let proxyHost = proxy.host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !proxyHost.isEmpty, (1...65535).contains(proxy.port) else { return false }
+        // Prevent infinite self-proxy loop if upstream points at this Flowkit listener.
+        if localListenPort > 0, proxy.port == localListenPort, isLoopbackHost(proxyHost) {
+            return false
+        }
+        if localListenPort > 0, targetPort == localListenPort, isLoopbackHost(targetHost) {
+            return false
+        }
+        if proxy.bypassLocal && isLocalAddress(targetHost) {
+            return false
+        }
+        return true
+    }
+
+    static func isLoopbackHost(_ host: String) -> Bool {
+        let lower = host.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")).lowercased()
+        return lower == "127.0.0.1" || lower == "localhost" || lower == "::1" || lower == "0.0.0.0"
+    }
+
+    static func isLocalAddress(_ host: String) -> Bool {
+        let lower = host.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")).lowercased()
+        if isLoopbackHost(lower) { return true }
+        if lower.hasSuffix(".local") || lower.hasSuffix(".lan") || lower == "flowkit.probe" { return true }
+        if lower.hasPrefix("10.") || lower.hasPrefix("192.168.") || lower.hasPrefix("169.254.") { return true }
+        if lower.hasPrefix("172.") {
+            let parts = lower.split(separator: ".")
+            if parts.count == 4, let second = Int(parts[1]), (16...31).contains(second) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func waitReady(_ connection: NWConnection, timeoutSeconds: Double = 15) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let gate = ResumeGate()
+            let timer = DispatchSource.makeTimerSource(queue: .global())
+            timer.schedule(deadline: .now() + timeoutSeconds)
+            timer.setEventHandler {
+                connection.stateUpdateHandler = nil
+                connection.cancel()
+                gate.resume(continuation, result: .failure(URLError(.timedOut)))
+            }
+            timer.resume()
             connection.stateUpdateHandler = { state in
                 switch state {
                 case .ready:
+                    timer.cancel()
                     connection.stateUpdateHandler = nil
                     gate.resume(continuation, result: .success(()))
+                case .waiting(let error):
+                    timer.cancel()
+                    connection.stateUpdateHandler = nil
+                    connection.cancel()
+                    gate.resume(continuation, result: .failure(error))
                 case .failed(let error):
+                    timer.cancel()
                     connection.stateUpdateHandler = nil
                     gate.resume(continuation, result: .failure(error))
                 case .cancelled:
+                    timer.cancel()
                     connection.stateUpdateHandler = nil
                     gate.resume(continuation, result: .failure(URLError(.cancelled)))
                 default:

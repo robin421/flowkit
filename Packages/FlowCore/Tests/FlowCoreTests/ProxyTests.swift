@@ -136,11 +136,14 @@ final class ProxyTests: XCTestCase {
 
     private func makeProxy(
         rules: [RewriteRule] = [],
+        bypassHosts: [String] = [],
         timeout: TimeInterval = 120,
         requireLoopbackAuth: Bool = false,
         password: String = "",
         authority: CertificateAuthority? = nil,
-        extraCA: [Data] = []
+        extraCA: [Data] = [],
+        upstreamProxy: UpstreamProxy? = nil,
+        vpnSummary: String? = nil
     ) async throws -> ProxyServer {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let authority = try authority ?? CertificateAuthority(directory: directory)
@@ -151,10 +154,13 @@ final class ProxyTests: XCTestCase {
                 password: password,
                 requireLoopbackAuth: requireLoopbackAuth,
                 breakpointTimeout: timeout,
-                upstreamExtraCADer: extraCA
+                upstreamExtraCADer: extraCA,
+                upstreamProxy: upstreamProxy,
+                vpnSummary: vpnSummary
             ),
             authority: authority,
-            rules: rules
+            rules: rules,
+            bypassHosts: bypassHosts
         )
     }
 
@@ -230,7 +236,7 @@ final class ProxyTests: XCTestCase {
         }
     }
 
-    private func mitmGet(proxyPort: Int, upstreamPort: Int, trustPEM: String) async throws -> String {
+    private func mitmGet(proxyPort: Int, host: String = "localhost", upstreamPort: Int, trustPEM: String, proxyAuth: String? = nil) async throws -> String {
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
         defer { try? group.syncShutdownGracefully() }
         let trust = try NIOSSLCertificate(bytes: Array(trustPEM.utf8), format: .pem)
@@ -238,7 +244,8 @@ final class ProxyTests: XCTestCase {
         let collector = ByteCollector()
         try await channel.pipeline.addHandler(collector).get()
         var request = channel.allocator.buffer(capacity: 128)
-        request.writeString("CONNECT localhost:\(upstreamPort) HTTP/1.1\r\nHost: localhost:\(upstreamPort)\r\n\r\n")
+        let authLine = proxyAuth.map { "Proxy-Authorization: Basic \($0)\r\n" } ?? ""
+        request.writeString("CONNECT \(host):\(upstreamPort) HTTP/1.1\r\nHost: \(host):\(upstreamPort)\r\n\(authLine)\r\n")
         try await channel.writeAndFlush(request).get()
         let prefaceData = try await withTimeout(3) { try await collector.nextHeader() }
         let preface = String(data: prefaceData, encoding: .utf8) ?? ""
@@ -249,7 +256,7 @@ final class ProxyTests: XCTestCase {
         tls.certificateVerification = .fullVerification
         tls.applicationProtocols = ["http/1.1"]
         let context = try NIOSSLContext(configuration: tls)
-        let handler = try NIOSSLClientHandler(context: context, serverHostname: "localhost")
+        let handler = try NIOSSLClientHandler(context: context, serverHostname: host)
         try await channel.eventLoop.submit {
             try channel.pipeline.syncOperations.addHandler(
                 handler,
@@ -259,7 +266,7 @@ final class ProxyTests: XCTestCase {
         let responseCollector = ByteCollector()
         try await channel.pipeline.addHandler(responseCollector).get()
         var get = channel.allocator.buffer(capacity: 128)
-        get.writeString("GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        get.writeString("GET / HTTP/1.1\r\nHost: \(host)\r\nConnection: close\r\n\r\n")
         try await channel.writeAndFlush(get).get()
         let data = try await withTimeout(3) { try await responseCollector.untilClose() }
         return String(data: data, encoding: .utf8) ?? ""
@@ -438,8 +445,8 @@ private final class TLSOrigin: @unchecked Sendable {
     private let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
     private let channel: Channel
 
-    init(authority: CertificateAuthority, body: String) async throws {
-        let leaf = try authority.leafPEM(for: "localhost")
+    init(authority: CertificateAuthority, host: String = "localhost", body: String) async throws {
+        let leaf = try authority.leafPEM(for: host)
         let certificate = try NIOSSLCertificate(bytes: Array(leaf.certificate.utf8), format: .pem)
         let key = try NIOSSLPrivateKey(bytes: Array(leaf.privateKey.utf8), format: .pem)
         let tls = TLSConfiguration.makeServerConfiguration(
@@ -468,6 +475,110 @@ private final class TLSOrigin: @unchecked Sendable {
     }
 }
 
+private final class MockConnectProxy: @unchecked Sendable {
+    private(set) var port = 0
+    private let listener: NWListener
+    private let routes: [String: Int]
+    private let lock = NSLock()
+    private var targets: [String] = []
+
+    var connectTargets: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return targets
+    }
+
+    init(routes: [String: Int]) async throws {
+        self.routes = routes
+        listener = try NWListener(using: .tcp, on: .any)
+        let ready = CheckedContinuationBox()
+        listener.stateUpdateHandler = { state in
+            if case .ready = state { ready.resume() }
+        }
+        listener.newConnectionHandler = { [weak self] client in
+            self?.handle(client)
+        }
+        listener.start(queue: .global())
+        try await ready.wait()
+        port = Int(listener.port?.rawValue ?? 0)
+    }
+
+    func stop() { listener.cancel() }
+
+    private func handle(_ client: NWConnection) {
+        client.start(queue: .global())
+        readHead(client, into: Data())
+    }
+
+    private func readHead(_ client: NWConnection, into accumulated: Data) {
+        client.receive(minimumIncompleteLength: 1, maximumLength: 16 * 1024) { [weak self] data, _, isComplete, _ in
+            guard let self else { return }
+            var next = accumulated
+            if let data { next.append(data) }
+            guard let marker = next.range(of: Data([13, 10, 13, 10])) else {
+                if !isComplete { self.readHead(client, into: next) }
+                return
+            }
+            let headText = String(data: next[..<marker.lowerBound], encoding: .utf8) ?? ""
+            let firstLine = headText.split(separator: "\r\n").first.map(String.init) ?? ""
+            let parts = firstLine.split(separator: " ")
+            guard parts.count >= 2, parts[0].uppercased() == "CONNECT" else {
+                client.send(content: Data("HTTP/1.1 405 Method Not Allowed\r\n\r\n".utf8), completion: .contentProcessed { _ in client.cancel() })
+                return
+            }
+            let target = String(parts[1])
+            self.lock.lock()
+            self.targets.append(target)
+            self.lock.unlock()
+            guard let mappedPort = self.routes[target], let nwPort = NWEndpoint.Port(rawValue: UInt16(mappedPort)) else {
+                client.send(content: Data("HTTP/1.1 502 Bad Gateway\r\n\r\n".utf8), completion: .contentProcessed { _ in client.cancel() })
+                return
+            }
+            let leftover = Data(next[marker.upperBound...])
+            let upstream = NWConnection(host: "127.0.0.1", port: nwPort, using: .tcp)
+            upstream.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    upstream.stateUpdateHandler = nil
+                    client.send(content: Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8), completion: .contentProcessed { _ in
+                        if !leftover.isEmpty {
+                            upstream.send(content: leftover, completion: .idempotent)
+                        }
+                        self.pipe(from: client, to: upstream)
+                        self.pipe(from: upstream, to: client)
+                    })
+                case .failed, .cancelled:
+                    upstream.stateUpdateHandler = nil
+                    client.cancel()
+                default:
+                    break
+                }
+            }
+            upstream.start(queue: .global())
+        }
+    }
+
+    private func pipe(from source: NWConnection, to destination: NWConnection) {
+        source.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
+            if let data, !data.isEmpty {
+                destination.send(content: data, completion: .contentProcessed { _ in
+                    if isComplete || error != nil {
+                        destination.cancel()
+                    } else {
+                        self?.pipe(from: source, to: destination)
+                    }
+                })
+                return
+            }
+            if isComplete || error != nil {
+                destination.cancel()
+            } else {
+                self?.pipe(from: source, to: destination)
+            }
+        }
+    }
+}
+
 private final class FixedResponder: ChannelInboundHandler {
     typealias InboundIn = HTTPServerRequestPart
     typealias OutboundOut = HTTPServerResponsePart
@@ -485,7 +596,9 @@ private final class FixedResponder: ChannelInboundHandler {
         let head = HTTPResponseHead(version: .http1_1, status: .ok, headers: headers)
         context.write(wrapOutboundOut(.head(head)), promise: nil)
         context.write(wrapOutboundOut(.body(.byteBuffer(payload))), promise: nil)
-        context.writeAndFlush(wrapOutboundOut(.end(nil)), promise: nil)
+        context.writeAndFlush(wrapOutboundOut(.end(nil))).whenComplete { _ in
+            context.close(promise: nil)
+        }
     }
 }
 
@@ -545,5 +658,91 @@ extension ProxyTests {
         let response = try await send(proxyPort: proxy.port, request: "GET http://127.0.0.1:\(origin.port)/ HTTP/1.1\r\nHost: 127.0.0.1:\(origin.port)\r\n\r\n")
         XCTAssertTrue(response.contains("{\"vip\":true}"))
         XCTAssertTrue(response.contains("Content-Length: 12"))
+    }
+
+    func testAuthenticatedConnectAllowsInnerHTTPSWithoutReauth() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let upstreamCA = try CertificateAuthority(directory: directory.appendingPathComponent("upstream"))
+        let upstream = try await TLSOrigin(authority: upstreamCA, body: "{\"authed\":true}")
+        defer { upstream.stop() }
+        let proxyCA = try CertificateAuthority(directory: directory.appendingPathComponent("proxy"))
+        let proxy = try await makeProxy(
+            requireLoopbackAuth: true,
+            password: "secret",
+            authority: proxyCA,
+            extraCA: [upstreamCA.certificateDER]
+        )
+        defer { Task { await proxy.stop() } }
+        let basic = Data("flowkit:secret".utf8).base64EncodedString()
+        let body = try await mitmGet(proxyPort: proxy.port, upstreamPort: upstream.port, trustPEM: proxyCA.certificatePEM, proxyAuth: basic)
+        XCTAssertTrue(body.contains("{\"authed\":true}"), body)
+        XCTAssertFalse(body.contains("407"), body)
+    }
+
+    func testUpstreamHTTPProxyChainsPlainAndTLSAndBypass() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let plainOrigin = try await TestOrigin(body: "via-upstream-http")
+        defer { plainOrigin.stop() }
+        let upstreamCA = try CertificateAuthority(directory: directory.appendingPathComponent("originCA"))
+        let tlsOrigin = try await TLSOrigin(authority: upstreamCA, host: "upstream.test", body: "{\"viaUpstream\":true}")
+        defer { tlsOrigin.stop() }
+
+        // Mock external Mac VPN HTTP CONNECT proxy routing `upstream.test` to our local test origins
+        let mockVPNProxy = try await MockConnectProxy(routes: [
+            "upstream.test:80": plainOrigin.port,
+            "upstream.test:443": tlsOrigin.port,
+        ])
+        defer { mockVPNProxy.stop() }
+
+        let proxyCA = try CertificateAuthority(directory: directory.appendingPathComponent("flowkitCA"))
+        let flowkit = try await makeProxy(
+            authority: proxyCA,
+            extraCA: [upstreamCA.certificateDER],
+            upstreamProxy: UpstreamProxy(scheme: .http, host: "127.0.0.1", port: mockVPNProxy.port, bypassLocal: true)
+        )
+        defer { Task { await flowkit.stop() } }
+
+        // 1. Plain HTTP routed through upstream proxy
+        let plainResp = try await send(
+            proxyPort: flowkit.port,
+            request: "GET http://upstream.test/hello HTTP/1.1\r\nHost: upstream.test\r\n\r\n"
+        )
+        XCTAssertTrue(plainResp.contains("via-upstream-http"), "plainResp=\(plainResp)")
+
+        // 2. MITM HTTPS routed through upstream proxy
+        let tlsResp = try await mitmGet(proxyPort: flowkit.port, host: "upstream.test", upstreamPort: 443, trustPEM: proxyCA.certificatePEM)
+        XCTAssertTrue(tlsResp.contains("{\"viaUpstream\":true}"), "tlsResp=\(tlsResp)")
+
+        // 3. Bypass CONNECT routed through upstream proxy (client trusts originCA directly)
+        flowkit.update(rules: [], bypassHosts: ["upstream.test"])
+        let bypassResp = try await mitmGet(proxyPort: flowkit.port, host: "upstream.test", upstreamPort: 443, trustPEM: upstreamCA.certificatePEM)
+        XCTAssertTrue(bypassResp.contains("{\"viaUpstream\":true}"), "bypassResp=\(bypassResp)")
+
+        // Confirm all 3 connections physically traversed the upstream HTTP CONNECT proxy
+        XCTAssertEqual(mockVPNProxy.connectTargets.count, 3)
+        XCTAssertTrue(mockVPNProxy.connectTargets.contains("upstream.test:80"))
+        XCTAssertEqual(mockVPNProxy.connectTargets.filter { $0 == "upstream.test:443" }.count, 2)
+    }
+
+    func testUpstreamProxySkipsSelfLoopAndReportsVPNSummary() async throws {
+        let selfProxy = UpstreamProxy(scheme: .http, host: "127.0.0.1", port: 8899, bypassLocal: false)
+        XCTAssertFalse(UpstreamClient.shouldUseUpstream(selfProxy, targetHost: "example.com", targetPort: 443, localListenPort: 8899))
+        XCTAssertTrue(UpstreamClient.shouldUseUpstream(selfProxy, targetHost: "example.com", targetPort: 443, localListenPort: 8898))
+
+        let localBypassProxy = UpstreamProxy(scheme: .socks5, host: "127.0.0.1", port: 7890, bypassLocal: true)
+        XCTAssertFalse(UpstreamClient.shouldUseUpstream(localBypassProxy, targetHost: "192.168.18.1", targetPort: 80, localListenPort: 8899))
+        XCTAssertFalse(UpstreamClient.shouldUseUpstream(localBypassProxy, targetHost: "localhost", targetPort: 3000, localListenPort: 8899))
+        XCTAssertTrue(UpstreamClient.shouldUseUpstream(localBypassProxy, targetHost: "www.google.com", targetPort: 443, localListenPort: 8899))
+
+        let proxy = try await makeProxy(vpnSummary: "共享电脑 TUN VPN (utun6)")
+        defer { Task { await proxy.stop() } }
+        let probeResp = try await send(proxyPort: proxy.port, request: "GET http://flowkit.probe/check HTTP/1.1\r\nHost: flowkit.probe\r\n\r\n")
+        XCTAssertTrue(probeResp.contains("\"ok\":true"), probeResp)
+        XCTAssertTrue(probeResp.contains("共享电脑 TUN VPN (utun6)"), probeResp)
+
+        let statusResp = try await send(proxyPort: proxy.port, request: "GET /flowkit/status HTTP/1.1\r\nHost: 127.0.0.1:\(proxy.port)\r\n\r\n")
+        XCTAssertTrue(statusResp.contains("\"ok\":true"), statusResp)
+        XCTAssertTrue(statusResp.contains("\"proxyActive\":true"), statusResp)
+        XCTAssertTrue(statusResp.contains("共享电脑 TUN VPN (utun6)"), statusResp)
     }
 }

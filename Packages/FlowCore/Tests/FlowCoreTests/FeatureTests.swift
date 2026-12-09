@@ -43,7 +43,7 @@ final class FeatureTests: XCTestCase {
     func testMapLocalMissingFile() {
         let rule = RewriteRule(kind: .mapLocal, localFilePath: "/nope.json")
         let decision = RuleEngine.route(rules: [rule], method: "GET", scheme: "https", host: "a", port: 443, path: "/", readFile: { _ in nil })
-        guard case .local(let message, _) = decision else { return XCTFail() }
+        guard case .local(let message, _, _) = decision else { return XCTFail() }
         XCTAssertEqual(message.status, 404)
     }
 

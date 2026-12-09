@@ -74,6 +74,12 @@ public struct RewriteRule: Codable, Hashable, Identifiable, Sendable, Equatable 
     public var remoteHost: String
     public var remotePort: Int?
     public var remotePath: String
+    /// Optional Quantumult X trial rule extensions.
+    public var bundleID: UUID?
+    public var qxURLRegex: String?
+    public var qxRejectMode: String?
+    public var qxScript: String?
+    public var qxScriptPhase: QXScriptPhase?
 
     public init(
         id: UUID = UUID(),
@@ -104,7 +110,12 @@ public struct RewriteRule: Codable, Hashable, Identifiable, Sendable, Equatable 
         remoteScheme: String = "",
         remoteHost: String = "",
         remotePort: Int? = nil,
-        remotePath: String = ""
+        remotePath: String = "",
+        bundleID: UUID? = nil,
+        qxURLRegex: String? = nil,
+        qxRejectMode: String? = nil,
+        qxScript: String? = nil,
+        qxScriptPhase: QXScriptPhase? = nil
     ) {
         self.id = id
         self.enabled = enabled
@@ -135,6 +146,11 @@ public struct RewriteRule: Codable, Hashable, Identifiable, Sendable, Equatable 
         self.remoteHost = remoteHost
         self.remotePort = remotePort
         self.remotePath = remotePath
+        self.bundleID = bundleID
+        self.qxURLRegex = qxURLRegex
+        self.qxRejectMode = qxRejectMode
+        self.qxScript = qxScript
+        self.qxScriptPhase = qxScriptPhase
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -144,6 +160,7 @@ public struct RewriteRule: Codable, Hashable, Identifiable, Sendable, Equatable 
         case responseHeaderSet, responseHeaderRemove, responseBody, responseContentType, responseBodyReplacements
         case statusOverride, breakOnRequest, breakOnResponse
         case localFilePath, remoteScheme, remoteHost, remotePort, remotePath
+        case bundleID, qxURLRegex, qxRejectMode, qxScript, qxScriptPhase
     }
 
     /// Tolerant decoding so settings written by older versions keep loading.
@@ -178,6 +195,11 @@ public struct RewriteRule: Codable, Hashable, Identifiable, Sendable, Equatable 
         remoteHost = try c.decodeIfPresent(String.self, forKey: .remoteHost) ?? ""
         remotePort = try c.decodeIfPresent(Int.self, forKey: .remotePort)
         remotePath = try c.decodeIfPresent(String.self, forKey: .remotePath) ?? ""
+        bundleID = try c.decodeIfPresent(UUID.self, forKey: .bundleID)
+        qxURLRegex = try c.decodeIfPresent(String.self, forKey: .qxURLRegex)
+        qxRejectMode = try c.decodeIfPresent(String.self, forKey: .qxRejectMode)
+        qxScript = try c.decodeIfPresent(String.self, forKey: .qxScript)
+        qxScriptPhase = try c.decodeIfPresent(QXScriptPhase.self, forKey: .qxScriptPhase)
     }
 
     /// Short text for lists: "GET *.example.com/api/*".
@@ -207,27 +229,51 @@ public struct RewriteOutcome: Sendable, Equatable {
     public var path: String
     public var changed: Bool
     public var shouldBreak: Bool
+    public var matchedBundleIDs: [UUID]
+    public var scriptNote: String?
 
-    public init(message: HTTPMessage, path: String, changed: Bool, shouldBreak: Bool) {
+    public init(
+        message: HTTPMessage,
+        path: String,
+        changed: Bool,
+        shouldBreak: Bool,
+        matchedBundleIDs: [UUID] = [],
+        scriptNote: String? = nil
+    ) {
         self.message = message
         self.path = path
         self.changed = changed
         self.shouldBreak = shouldBreak
+        self.matchedBundleIDs = matchedBundleIDs
+        self.scriptNote = scriptNote
     }
 }
 
 /// Where a request goes after Map Local / Map Remote rules.
 public enum RouteDecision: Sendable, Equatable {
     case upstream(scheme: String, host: String, port: Int, path: String, note: String?)
-    case local(HTTPMessage, note: String)
+    case local(HTTPMessage, note: String, matchedBundleID: UUID? = nil)
 }
 
 public enum RuleEngine {
-    public static func matches(_ rule: RewriteRule, method: String, host: String, path: String) -> Bool {
+    /// 1x1 transparent GIF for Quantumult X `reject-img` compatibility.
+    private static let transparentGif1x1 = Data([
+        0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00,
+        0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x21,
+        0xF9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2C, 0x00, 0x00,
+        0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44,
+        0x01, 0x00, 0x3B,
+    ])
+
+    public static func matches(_ rule: RewriteRule, method: String, host: String, path: String, url: String? = nil) -> Bool {
         guard rule.enabled else { return false }
         if let expected = rule.method, !expected.isEmpty, expected != "*",
            expected.caseInsensitiveCompare(method) != .orderedSame {
             return false
+        }
+        if let qxURL = rule.qxURLRegex, !qxURL.isEmpty {
+            let full = url ?? "https://\(host)\(path.isEmpty ? "/" : path)"
+            return regex(qxURL, full, caseInsensitive: false)
         }
         if rule.useRegex {
             if !regex(rule.hostPattern, host, caseInsensitive: true) { return false }
@@ -269,9 +315,15 @@ public enum RuleEngine {
         path: String,
         readFile: (String) -> Data? = { try? Data(contentsOf: URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath)) }
     ) -> RouteDecision {
+        let defaultPort = scheme == "https" ? 443 : 80
+        let fullURL = "\(scheme)://\(host)\(port == defaultPort ? "" : ":\(port)")\(path.isEmpty ? "/" : path)"
         for rule in rules where rule.kind == .mapLocal || rule.kind == .mapRemote {
-            guard matches(rule, method: method, host: host, path: path) else { continue }
+            guard matches(rule, method: method, host: host, path: path, url: fullURL) else { continue }
             if rule.kind == .mapLocal {
+                if let rejectMode = rule.qxRejectMode?.lowercased(), !rejectMode.isEmpty {
+                    let message = qxRejectMessage(mode: rejectMode)
+                    return .local(message, note: "试跑拦截 · \(rejectMode)", matchedBundleID: rule.bundleID)
+                }
                 var body = Data()
                 var type = rule.responseContentType ?? ""
                 var source = "内联正文"
@@ -290,7 +342,7 @@ public enum RuleEngine {
                             ],
                             body: Data(text.utf8)
                         )
-                        return .local(message, note: "Map Local 失败：找不到文件")
+                        return .local(message, note: "Map Local 失败：找不到文件", matchedBundleID: rule.bundleID)
                     }
                 } else if let inline = rule.responseBody {
                     body = Data(inline.utf8)
@@ -305,7 +357,7 @@ public enum RuleEngine {
                 headers.append(Header(name: "Content-Length", value: String(body.count)))
                 headers.append(Header(name: "X-Flowkit-Map", value: "local"))
                 let message = HTTPMessage(status: rule.statusOverride ?? 200, headers: headers, body: body)
-                return .local(message, note: "Map Local · \(source)")
+                return .local(message, note: "Map Local · \(source)", matchedBundleID: rule.bundleID)
             }
             let newScheme = rule.remoteScheme.isEmpty ? scheme : rule.remoteScheme.lowercased()
             let newHost = rule.remoteHost.isEmpty ? host : rule.remoteHost
@@ -336,14 +388,22 @@ public enum RuleEngine {
         method: String,
         host: String,
         path: String,
+        url: String? = nil,
+        requestHeaders: [Header] = [],
+        requestBody: Data = Data(),
         message: HTTPMessage
     ) -> RewriteOutcome {
         var current = message
         var currentPath = path
         var changed = false
         var shouldBreak = false
+        var matchedBundles: [UUID] = []
+        var scriptNote: String?
+        let fullURL = url ?? "https://\(host)\(path.isEmpty ? "/" : path)"
+
         for rule in rules where rule.kind != .mapLocal && rule.kind != .mapRemote
-            && matches(rule, method: method, host: host, path: path) {
+            && matches(rule, method: method, host: host, path: path, url: fullURL) {
+            var ruleChanged = false
             switch target {
             case .request:
                 if !rule.queryParamSet.isEmpty || !rule.queryParamRemove.isEmpty {
@@ -351,6 +411,7 @@ public enum RuleEngine {
                     if next != currentPath {
                         currentPath = next
                         changed = true
+                        ruleChanged = true
                     }
                 }
                 if !rule.requestHeaderSet.isEmpty || !rule.requestHeaderRemove.isEmpty || rule.requestBody != nil {
@@ -365,10 +426,45 @@ public enum RuleEngine {
                         current.headers = setBodyHeaders(current.headers, contentType: rule.requestContentType, count: current.body.count)
                     }
                     changed = true
+                    ruleChanged = true
                 }
                 if !rule.requestBodyReplacements.isEmpty, rule.requestBody == nil,
                    replaceBody(&current, with: rule.requestBodyReplacements) {
                     changed = true
+                    ruleChanged = true
+                }
+                if let js = rule.qxScript, !js.isEmpty,
+                   let phase = rule.qxScriptPhase, phase == .requestHeader || phase == .requestBody {
+                    let decodedBody = BodyCodec.decodeForDisplay(body: current.body, headers: current.headers)
+                    let bodyStr = String(data: decodedBody.data, encoding: .utf8) ?? ""
+                    let res = QXScriptEngine.run(
+                        script: js,
+                        phase: phase,
+                        url: fullURL,
+                        method: method,
+                        requestHeaders: current.headers,
+                        requestBody: bodyStr
+                    )
+                    if res.ok {
+                        if let newHeaders = res.modifiedHeaders {
+                            current.headers = newHeaders
+                            changed = true
+                            ruleChanged = true
+                        }
+                        if let newBody = res.modifiedBody {
+                            current.body = Data(newBody.utf8)
+                            current.bodyTruncated = false
+                            current.headers = setBodyHeaders(current.headers, contentType: current.value("Content-Type"), count: current.body.count)
+                            changed = true
+                            ruleChanged = true
+                        }
+                        if !res.prefsWrites.isEmpty {
+                            scriptNote = "试跑脚本已捕获 \(res.prefsWrites.keys.sorted().joined(separator: ", "))"
+                            ruleChanged = true
+                        }
+                    } else if let err = res.error {
+                        scriptNote = "试跑脚本报错：\(err)"
+                    }
                 }
                 if rule.breakOnRequest { shouldBreak = true }
             case .response:
@@ -388,15 +484,103 @@ public enum RuleEngine {
                         current.status = status
                     }
                     changed = true
+                    ruleChanged = true
                 }
                 if !rule.responseBodyReplacements.isEmpty, rule.responseBody == nil,
                    replaceBody(&current, with: rule.responseBodyReplacements) {
                     changed = true
+                    ruleChanged = true
+                }
+                if let js = rule.qxScript, !js.isEmpty, rule.qxScriptPhase == .responseBody {
+                    let decodedResp = BodyCodec.decodeForDisplay(body: current.body, headers: current.headers)
+                    let respStr = String(data: decodedResp.data, encoding: .utf8) ?? ""
+                    let decodedReq = BodyCodec.decodeForDisplay(body: requestBody, headers: requestHeaders)
+                    let reqStr = String(data: decodedReq.data, encoding: .utf8) ?? ""
+                    let res = QXScriptEngine.run(
+                        script: js,
+                        phase: .responseBody,
+                        url: fullURL,
+                        method: method,
+                        requestHeaders: requestHeaders,
+                        requestBody: reqStr,
+                        responseStatus: current.status,
+                        responseHeaders: current.headers,
+                        responseBody: respStr
+                    )
+                    if res.ok {
+                        if let newHeaders = res.modifiedHeaders {
+                            current.headers = newHeaders
+                            changed = true
+                            ruleChanged = true
+                        }
+                        if let newStatus = res.modifiedStatus {
+                            current.status = newStatus
+                            changed = true
+                            ruleChanged = true
+                        }
+                        if let newBody = res.modifiedBody {
+                            current.body = Data(newBody.utf8)
+                            current.bodyTruncated = false
+                            current.headers = setBodyHeaders(current.headers, contentType: current.value("Content-Type"), count: current.body.count)
+                            changed = true
+                            ruleChanged = true
+                            scriptNote = "试跑 JS 已改写响应 (\(rule.name))"
+                        }
+                    } else if let err = res.error {
+                        scriptNote = "试跑脚本报错：\(err)"
+                    }
                 }
                 if rule.breakOnResponse { shouldBreak = true }
             }
+            if ruleChanged, let bid = rule.bundleID, !matchedBundles.contains(bid) {
+                matchedBundles.append(bid)
+            }
         }
-        return RewriteOutcome(message: current, path: currentPath, changed: changed, shouldBreak: shouldBreak)
+        return RewriteOutcome(
+            message: current,
+            path: currentPath,
+            changed: changed,
+            shouldBreak: shouldBreak,
+            matchedBundleIDs: matchedBundles,
+            scriptNote: scriptNote
+        )
+    }
+
+    private static func qxRejectMessage(mode: String) -> HTTPMessage {
+        let status: Int
+        let contentType: String
+        let body: Data
+        switch mode {
+        case "reject-200":
+            status = 200
+            contentType = "text/plain; charset=utf-8"
+            body = Data()
+        case "reject-dict":
+            status = 200
+            contentType = "application/json; charset=utf-8"
+            body = Data("{}".utf8)
+        case "reject-array":
+            status = 200
+            contentType = "application/json; charset=utf-8"
+            body = Data("[]".utf8)
+        case "reject-img":
+            status = 200
+            contentType = "image/gif"
+            body = transparentGif1x1
+        default:
+            status = 403
+            contentType = "text/plain; charset=utf-8"
+            body = Data()
+        }
+        return HTTPMessage(
+            status: status,
+            headers: [
+                Header(name: "Content-Type", value: contentType),
+                Header(name: "Content-Length", value: String(body.count)),
+                Header(name: "X-Flowkit-QX-Trial", value: mode),
+            ],
+            body: body
+        )
     }
 
     public static func glob(_ pattern: String, _ value: String, caseInsensitive: Bool) -> Bool {

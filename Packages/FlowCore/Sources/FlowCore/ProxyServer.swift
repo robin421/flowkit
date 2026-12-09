@@ -14,6 +14,8 @@ public struct ProxyConfiguration: Sendable, Equatable {
     public var advertiseBonjour: Bool
     public var breakpointTimeout: TimeInterval
     public var upstreamExtraCADer: [Data]
+    public var upstreamProxy: UpstreamProxy?
+    public var vpnSummary: String?
 
     public init(
         host: String = "127.0.0.1",
@@ -23,7 +25,9 @@ public struct ProxyConfiguration: Sendable, Equatable {
         requireLoopbackAuth: Bool = false,
         advertiseBonjour: Bool = false,
         breakpointTimeout: TimeInterval = 120,
-        upstreamExtraCADer: [Data] = []
+        upstreamExtraCADer: [Data] = [],
+        upstreamProxy: UpstreamProxy? = nil,
+        vpnSummary: String? = nil
     ) {
         self.host = host
         self.port = port
@@ -33,6 +37,20 @@ public struct ProxyConfiguration: Sendable, Equatable {
         self.advertiseBonjour = advertiseBonjour
         self.breakpointTimeout = breakpointTimeout
         self.upstreamExtraCADer = upstreamExtraCADer
+        self.upstreamProxy = upstreamProxy
+        self.vpnSummary = vpnSummary
+    }
+}
+
+public struct PhoneConnectionSnapshot: Sendable, Equatable {
+    public var pairedAddresses: [String]
+    public var activeProxyPhones: [String]
+    public var liveViewerCount: Int
+
+    public init(pairedAddresses: [String] = [], activeProxyPhones: [String] = [], liveViewerCount: Int = 0) {
+        self.pairedAddresses = pairedAddresses
+        self.activeProxyPhones = activeProxyPhones
+        self.liveViewerCount = liveViewerCount
     }
 }
 
@@ -51,7 +69,9 @@ public final class ProxyServer: @unchecked Sendable {
         configuration: ProxyConfiguration,
         authority: CertificateAuthority,
         rules: [RewriteRule] = [],
-        bypassHosts: [String] = []
+        bypassHosts: [String] = [],
+        initialPairedAddresses: Set<String> = [],
+        onPhoneStatusChange: (@Sendable (PhoneConnectionSnapshot) -> Void)? = nil
     ) async throws -> ProxyServer {
         let hub = SessionHub()
         let breakpoints = BreakpointCenter()
@@ -59,9 +79,14 @@ public final class ProxyServer: @unchecked Sendable {
             hub: hub,
             breakpoints: breakpoints,
             authority: authority,
-            configuration: configuration
+            configuration: configuration,
+            initialPairedAddresses: initialPairedAddresses,
+            onPhoneStatusChange: onPhoneStatusChange
         )
         runtime.update(rules: rules, bypassHosts: bypassHosts)
+        hub.setSocketObserver { _ in
+            runtime.notifyPhoneStatus()
+        }
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 2)
         let bootstrap = ServerBootstrap(group: group)
             .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
@@ -112,6 +137,14 @@ public final class ProxyServer: @unchecked Sendable {
         runtime.update(rules: rules, bypassHosts: bypassHosts)
     }
 
+    public func update(upstreamProxy: UpstreamProxy?, vpnSummary: String?) {
+        runtime.update(upstreamProxy: upstreamProxy, vpnSummary: vpnSummary)
+    }
+
+    public func update(qxBundles: [QXRuleBundle], policyMapping: QXPolicyMapping = QXPolicyMapping()) {
+        runtime.update(qxBundles: qxBundles, policyMapping: policyMapping)
+    }
+
     public func stop() async {
         advertiser?.stop()
         try? await channel.close()
@@ -125,6 +158,10 @@ public final class ProxyServer: @unchecked Sendable {
             username: configuration.username
         )
     }
+
+    public var phoneStatus: PhoneConnectionSnapshot {
+        runtime.phoneStatus()
+    }
 }
 
 final class ProxyRuntime: @unchecked Sendable {
@@ -134,15 +171,32 @@ final class ProxyRuntime: @unchecked Sendable {
     let configuration: ProxyConfiguration
     private let rules = OSAllocatedUnfairLock(initialState: [RewriteRule]())
     private let bypass = OSAllocatedUnfairLock(initialState: [String]())
+    private let qxBundlesState = OSAllocatedUnfairLock(initialState: ([QXRuleBundle](), QXPolicyMapping()))
+    private let upstreamProxyState: OSAllocatedUnfairLock<UpstreamProxy?>
+    private let vpnSummaryState: OSAllocatedUnfairLock<String?>
     private let listenPort = OSAllocatedUnfairLock(initialState: 0)
     /// Phone addresses that proved the pairing token; their proxy requests skip Basic auth.
-    private let paired = OSAllocatedUnfairLock(initialState: Set<String>())
+    private let paired: OSAllocatedUnfairLock<Set<String>>
+    /// Non-loopback phone addresses whose proxy traffic or probe actually reached Flowkit.
+    private let activeProxyPhones = OSAllocatedUnfairLock(initialState: Set<String>())
+    private let onPhoneStatusChange: (@Sendable (PhoneConnectionSnapshot) -> Void)?
 
-    init(hub: SessionHub, breakpoints: BreakpointCenter, authority: CertificateAuthority, configuration: ProxyConfiguration) {
+    init(
+        hub: SessionHub,
+        breakpoints: BreakpointCenter,
+        authority: CertificateAuthority,
+        configuration: ProxyConfiguration,
+        initialPairedAddresses: Set<String> = [],
+        onPhoneStatusChange: (@Sendable (PhoneConnectionSnapshot) -> Void)? = nil
+    ) {
         self.hub = hub
         self.breakpoints = breakpoints
         self.authority = authority
         self.configuration = configuration
+        self.upstreamProxyState = OSAllocatedUnfairLock(initialState: configuration.upstreamProxy)
+        self.vpnSummaryState = OSAllocatedUnfairLock(initialState: configuration.vpnSummary)
+        self.paired = OSAllocatedUnfairLock(initialState: initialPairedAddresses)
+        self.onPhoneStatusChange = onPhoneStatusChange
     }
 
     func update(rules: [RewriteRule], bypassHosts: [String]) {
@@ -150,12 +204,58 @@ final class ProxyRuntime: @unchecked Sendable {
         bypass.withLock { $0 = bypassHosts }
     }
 
+    func update(upstreamProxy: UpstreamProxy?, vpnSummary: String?) {
+        upstreamProxyState.withLock { $0 = upstreamProxy }
+        vpnSummaryState.withLock { $0 = vpnSummary }
+    }
+
+    func update(qxBundles: [QXRuleBundle], policyMapping: QXPolicyMapping) {
+        qxBundlesState.withLock { $0 = (qxBundles, policyMapping) }
+    }
+
+    func qxBundle(id: UUID) -> (QXRuleBundle, QXPolicyMapping)? {
+        qxBundlesState.withLock { state in
+            guard let found = state.0.first(where: { $0.id == id }) else { return nil }
+            return (found, state.1)
+        }
+    }
+
+    func allQXBundles() -> ([QXRuleBundle], QXPolicyMapping) {
+        qxBundlesState.withLock { $0 }
+    }
+
+    func currentUpstreamProxy() -> UpstreamProxy? {
+        upstreamProxyState.withLock { $0 }
+    }
+
+    func currentVPNSummary() -> String? {
+        vpnSummaryState.withLock { $0 }
+    }
+
     func pair(_ address: String) {
-        _ = paired.withLock { $0.insert(address) }
+        let inserted = paired.withLock { $0.insert(address).inserted }
+        if inserted { notifyPhoneStatus() }
     }
 
     func isPaired(_ address: String) -> Bool {
         paired.withLock { $0.contains(address) }
+    }
+
+    func noteProxyPhone(_ address: String) {
+        let inserted = activeProxyPhones.withLock { $0.insert(address).inserted }
+        if inserted { notifyPhoneStatus() }
+    }
+
+    func phoneStatus() -> PhoneConnectionSnapshot {
+        PhoneConnectionSnapshot(
+            pairedAddresses: paired.withLock { $0.sorted() },
+            activeProxyPhones: activeProxyPhones.withLock { $0.sorted() },
+            liveViewerCount: hub.socketCount
+        )
+    }
+
+    func notifyPhoneStatus() {
+        onPhoneStatusChange?(phoneStatus())
     }
 
     func setListenPort(_ port: Int) {
@@ -178,12 +278,18 @@ final class ProxyRuntime: @unchecked Sendable {
         let original = HTTPMessage(headers: request.headers, body: storedBody, bodyTruncated: storedTruncated)
         var working = HTTPMessage(headers: request.headers, body: fullBody, bodyTruncated: false)
         let rules = currentRules()
+        let requestScheme = request.tls ? "https" : "http"
+        let defaultPort = request.tls ? 443 : 80
+        let fullURL = "\(requestScheme)://\(request.host)\(request.port == defaultPort ? "" : ":\(request.port)")\(request.path.isEmpty ? "/" : request.path)"
         let requestOutcome = RuleEngine.apply(
             rules: rules,
             target: .request,
             method: request.method,
             host: request.host,
             path: request.path,
+            url: fullURL,
+            requestHeaders: working.headers,
+            requestBody: fullBody,
             message: working
         )
         working = requestOutcome.message
@@ -191,7 +297,8 @@ final class ProxyRuntime: @unchecked Sendable {
             fullBody = working.body
         }
         var rewritten = requestOutcome.changed
-        var note: String?
+        var matchedBundleIDs = requestOutcome.matchedBundleIDs
+        var note: String? = requestOutcome.scriptNote
         let source = request.source
         var targetPath = requestOutcome.path
 
@@ -232,8 +339,25 @@ final class ProxyRuntime: @unchecked Sendable {
         var upstreamPort = request.port
         var upstreamTLS = request.tls
         switch route {
-        case .local(let message, let mapNote):
-            return finishLocal(flow: flow, request: working, fullBody: fullBody, path: targetPath, rewritten: rewritten, note: note, message: message, mapNote: mapNote, rules: rules, method: request.method, host: request.host)
+        case .local(let message, let mapNote, let matchedBundleID):
+            if let matchedBundleID, !matchedBundleIDs.contains(matchedBundleID) {
+                matchedBundleIDs.append(matchedBundleID)
+            }
+            return finishLocal(
+                flow: flow,
+                request: working,
+                fullBody: fullBody,
+                path: targetPath,
+                fullURL: fullURL,
+                rewritten: rewritten,
+                note: note,
+                message: message,
+                mapNote: mapNote,
+                matchedBundleIDs: matchedBundleIDs,
+                rules: rules,
+                method: request.method,
+                host: request.host
+            )
         case .upstream(let scheme, let host, let port, let path, let mapNote):
             if let mapNote {
                 upstreamHost = host
@@ -265,7 +389,9 @@ final class ProxyRuntime: @unchecked Sendable {
                 tls: upstreamTLS,
                 request: upstreamBytes,
                 expectBody: request.method.uppercased() != "HEAD",
-                extraCADer: configuration.upstreamExtraCADer
+                extraCADer: configuration.upstreamExtraCADer,
+                upstreamProxy: currentUpstreamProxy(),
+                localListenPort: currentListenPort()
             )
         } catch {
             flow.phase = .failed
@@ -285,11 +411,20 @@ final class ProxyRuntime: @unchecked Sendable {
             method: request.method,
             host: request.host,
             path: request.path,
+            url: fullURL,
+            requestHeaders: working.headers,
+            requestBody: fullBody,
             message: responseWorking
         )
         responseWorking = responseOutcome.message
         var responseBody = responseOutcome.changed ? responseWorking.body : upstream.body
         rewritten = rewritten || responseOutcome.changed
+        for bid in responseOutcome.matchedBundleIDs where !matchedBundleIDs.contains(bid) {
+            matchedBundleIDs.append(bid)
+        }
+        if let scriptNote = responseOutcome.scriptNote {
+            flow.mappedNote = flow.mappedNote == nil ? scriptNote : "\(flow.mappedNote!) · \(scriptNote)"
+        }
         flow.responseOriginal = responseOriginal
         flow.rewritten = rewritten
         flow.timing = upstream.timing
@@ -338,6 +473,7 @@ final class ProxyRuntime: @unchecked Sendable {
         }
         flow.responseFinal = finalMessage
         flow.rewritten = rewritten || modified
+        flow.matchedBundleIDs = matchedBundleIDs.isEmpty ? nil : matchedBundleIDs
         flow.phase = .complete
         flow.endedAt = Date()
         flow.breakpoint = nil
@@ -353,10 +489,12 @@ final class ProxyRuntime: @unchecked Sendable {
         request: HTTPMessage,
         fullBody: Data,
         path: String,
+        fullURL: String,
         rewritten: Bool,
         note: String?,
         message: HTTPMessage,
         mapNote: String,
+        matchedBundleIDs: [UUID],
         rules: [RewriteRule],
         method: String,
         host: String
@@ -367,13 +505,28 @@ final class ProxyRuntime: @unchecked Sendable {
         flow.path = path
         flow.breakpointNote = note
         flow.mappedNote = mapNote
-        let outcome = RuleEngine.apply(rules: rules, target: .response, method: method, host: host, path: path, message: message)
+        let outcome = RuleEngine.apply(
+            rules: rules,
+            target: .response,
+            method: method,
+            host: host,
+            path: path,
+            url: fullURL,
+            requestHeaders: request.headers,
+            requestBody: fullBody,
+            message: message
+        )
         var final = outcome.message
         final.headers = RuleEngine.publicSetBody(final.headers, contentType: final.value("Content-Type"), count: final.body.count)
         let status = final.status ?? 200
         let (bodyStored, bodyTruncated) = clip(final.body)
         flow.responseOriginal = HTTPMessage(status: message.status, headers: message.headers, body: clip(message.body).0, bodyTruncated: clip(message.body).1)
         flow.responseFinal = HTTPMessage(status: status, headers: final.headers, body: bodyStored, bodyTruncated: bodyTruncated)
+        var mergedBundles = matchedBundleIDs
+        for bid in outcome.matchedBundleIDs where !mergedBundles.contains(bid) {
+            mergedBundles.append(bid)
+        }
+        flow.matchedBundleIDs = mergedBundles.isEmpty ? nil : mergedBundles
         flow.rewritten = true
         flow.phase = .complete
         flow.endedAt = Date()
@@ -389,7 +542,9 @@ final class ProxyRuntime: @unchecked Sendable {
                 host: request.host,
                 port: request.port,
                 tls: request.tls,
-                extraCADer: configuration.upstreamExtraCADer
+                extraCADer: configuration.upstreamExtraCADer,
+                upstreamProxy: currentUpstreamProxy(),
+                localListenPort: currentListenPort()
             )
             try await UpstreamClient.connect(connection)
             try await UpstreamClient.transmit(connection, request.raw)
@@ -597,11 +752,19 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
                 if phase.isReading { pump(context: context) }
                 return
             }
-            guard authorized(request, context: context) else {
-                write(proxyAuthRequired(), context: context)
-                context.close(promise: nil)
-                phase = .closed
+            if serveProxyProbe(request, context: context) {
                 return
+            }
+            if !tlsInstalled {
+                guard authorized(request, context: context) else {
+                    write(proxyAuthRequired(), context: context)
+                    context.close(promise: nil)
+                    phase = .closed
+                    return
+                }
+            }
+            if !isLoopback(context.channel), let ip = normalizedRemoteIP(context.channel) {
+                runtime.noteProxyPhone(ip)
             }
             guard let forward = makeForward(request, raw: raw) else {
                 write(plain(400, "Flowkit 只接受代理请求，或 /flowkit/ 开头的本地地址。\n"), context: context)
@@ -632,6 +795,9 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
             context.close(promise: nil)
             phase = .closed
             return
+        }
+        if !isLoopback(context.channel), let ip = normalizedRemoteIP(context.channel) {
+            runtime.noteProxyPhone(ip)
         }
         let (host, port) = HTTPCodec.splitHostPort(request.uri, defaultPort: 443)
         if RuleEngine.bypassed(runtime.currentBypass(), host: host) {
@@ -667,7 +833,14 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
 
     private func openBypass(host: String, port: Int) async -> SessionAction {
         do {
-            let connection = try UpstreamClient.open(host: host, port: port, tls: false, extraCADer: [])
+            let connection = try UpstreamClient.open(
+                host: host,
+                port: port,
+                tls: false,
+                extraCADer: [],
+                upstreamProxy: runtime.currentUpstreamProxy(),
+                localListenPort: runtime.currentListenPort()
+            )
             try await UpstreamClient.connect(connection)
             let flow = runtime.bypassFlow(host: host, port: port)
             runtime.hub.upsert(flow)
@@ -788,6 +961,14 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
             phase = .closed
             return true
         }
+        if route == "/flowkit/status" {
+            let accepted = tokenAccepted(request, path: path, context: context)
+            if accepted { pairRemote(context) }
+            write(statusJSON(accepted: accepted, context: context), context: context)
+            context.close(promise: nil)
+            phase = .closed
+            return true
+        }
         if route == "/flowkit/ca.cer" {
             write(binary(status: 200, type: "application/x-x509-ca-cert", body: runtime.authority.certificateDER), context: context)
             context.close(promise: nil)
@@ -800,6 +981,24 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
             phase = .closed
             return true
         }
+        if route == "/qx/bundles.json" {
+            write(serveQXBundlesJSON(request: request), context: context)
+            context.close(promise: nil)
+            phase = .closed
+            return true
+        }
+        if route.hasPrefix("/qx/import/") {
+            write(serveQXImportPage(route: route, request: request), context: context)
+            context.close(promise: nil)
+            phase = .closed
+            return true
+        }
+        if route.hasPrefix("/qx/bundle/") {
+            write(serveQXBundle(route: route), context: context)
+            context.close(promise: nil)
+            phase = .closed
+            return true
+        }
         let page = installPage()
         write(plain(200, page, type: "text/html; charset=utf-8"), context: context)
         context.close(promise: nil)
@@ -807,10 +1006,138 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
         return true
     }
 
+    private func resolvedPublicHostPort(from request: RawRequest) -> (host: String, port: Int) {
+        let fallbackPort = runtime.currentListenPort()
+        if let rawHost = request.value("Host")?.trimmingCharacters(in: .whitespacesAndNewlines), !rawHost.isEmpty {
+            let (parsedHost, parsedPort) = HTTPCodec.splitHostPort(rawHost, defaultPort: fallbackPort)
+            if !parsedHost.isEmpty {
+                return (parsedHost, parsedPort > 0 ? parsedPort : fallbackPort)
+            }
+        }
+        return (LANAddress.primaryIPv4() ?? "127.0.0.1", fallbackPort)
+    }
+
+    private func serveQXImportPage(route: String, request: RawRequest) -> Data {
+        // /qx/import/<uuid>
+        let parts = route.split(separator: "/").map(String.init)
+        guard parts.count >= 3, parts[0] == "qx", parts[1] == "import",
+              let uuid = UUID(uuidString: parts[2]),
+              let (bundle, mapping) = runtime.qxBundle(id: uuid) else {
+            return plain(
+                404,
+                "<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><body style=\"font-family:-apple-system,sans-serif;padding:2rem;text-align:center\"><h2>未找到该规则包</h2><p>请确认 Mac 版 Flowkit 仍在运行，然后重新扫码或点击链接。</p></body></html>",
+                type: "text/html; charset=utf-8"
+            )
+        }
+        let (host, port) = resolvedPublicHostPort(from: request)
+        let html = QXExporter.renderMobileImportHTML(
+            bundle: bundle,
+            policyMapping: mapping,
+            hostAddress: host,
+            port: port
+        )
+        return HTTPCodec.encodeResponse(
+            status: 200,
+            headers: [
+                Header(name: "Content-Type", value: "text/html; charset=utf-8"),
+                Header(name: "Cache-Control", value: "no-store"),
+                Header(name: "Connection", value: "close"),
+            ],
+            body: Data(html.utf8)
+        )
+    }
+
+    private func serveQXBundlesJSON(request: RawRequest) -> Data {
+        let (bundles, mapping) = runtime.allQXBundles()
+        let (host, port) = resolvedPublicHostPort(from: request)
+        let items: [[String: Any]] = bundles.map { bundle in
+            var item: [String: Any] = [
+                "id": bundle.id.uuidString,
+                "name": bundle.name,
+                "category": bundle.category.rawValue,
+                "categoryTitle": bundle.category.title,
+                "summary": bundle.summary,
+                "directCount": bundle.enabledDirectCount,
+                "proxyCount": bundle.enabledProxyCount,
+                "rejectCount": bundle.enabledRejectCount,
+                "rewriteCount": bundle.rewrites.filter(\.enabled).count,
+                "taskCount": bundle.tasks.filter(\.enabled).count,
+                "mobileImportURL": QXExporter.buildMobileImportURL(bundleID: bundle.id, hostAddress: host, port: port),
+            ]
+            if let addURL = QXExporter.buildAddResourceURL(bundle: bundle, hostAddress: host, port: port, policyMapping: mapping, includeReject: true) {
+                item["addResourceURL"] = addURL
+            }
+            if bundle.enabledRejectCount > 0 && (bundle.enabledDirectCount + bundle.enabledProxyCount) > 0,
+               let routingOnlyURL = QXExporter.buildAddResourceURL(bundle: bundle, hostAddress: host, port: port, policyMapping: mapping, includeReject: false) {
+                item["routingOnlyURL"] = routingOnlyURL
+            }
+            return item
+        }
+        let payload: [String: Any] = ["ok": true, "bundles": items]
+        let body = (try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data(#"{"ok":true,"bundles":[]}"#.utf8)
+        return HTTPCodec.encodeResponse(
+            status: 200,
+            headers: [
+                Header(name: "Content-Type", value: "application/json; charset=utf-8"),
+                Header(name: "Cache-Control", value: "no-store"),
+                Header(name: "Connection", value: "close"),
+            ],
+            body: body
+        )
+    }
+
+    private func serveQXBundle(route: String) -> Data {
+        // /qx/bundle/<uuid>/(filter.list|filter-direct.list|filter-proxy.list|filter-reject.list|rewrite.snippet|task.json|scripts/<filename>)
+        let parts = route.split(separator: "/").map(String.init)
+        guard parts.count >= 4, parts[0] == "qx", parts[1] == "bundle",
+              let uuid = UUID(uuidString: parts[2]),
+              let (bundle, mapping) = runtime.qxBundle(id: uuid) else {
+            return plain(404, "未找到对应的 Quantumult X 规则包。\n")
+        }
+        let resource = parts[3]
+        switch resource {
+        case "filter.list":
+            let text = QXExporter.renderFilterList(bundle, policyMapping: mapping)
+            return plain(200, text.isEmpty ? "# 空分流规则\n" : text, type: "text/plain; charset=utf-8")
+        case "filter-direct.list":
+            let text = QXExporter.renderFilterList(bundle, policyFilter: .direct, policyMapping: mapping)
+            return plain(200, text.isEmpty ? "# 空直连规则\n" : text, type: "text/plain; charset=utf-8")
+        case "filter-proxy.list":
+            let text = QXExporter.renderFilterList(bundle, policyFilter: .proxy, policyMapping: mapping)
+            return plain(200, text.isEmpty ? "# 空代理规则\n" : text, type: "text/plain; charset=utf-8")
+        case "filter-reject.list":
+            let text = QXExporter.renderFilterList(bundle, policyFilter: .reject, policyMapping: mapping)
+            return plain(200, text.isEmpty ? "# 空去广告拦截规则\n" : text, type: "text/plain; charset=utf-8")
+        case "rewrite.snippet":
+            let text = QXExporter.renderRewriteSnippet(bundle)
+            return plain(200, text.isEmpty ? "# 空重写规则\n" : text, type: "text/plain; charset=utf-8")
+        case "task.json":
+            let text = QXExporter.renderTaskGalleryJSON(bundle)
+            return plain(200, text.isEmpty ? "{}" : text, type: "application/json; charset=utf-8")
+        case "scripts" where parts.count >= 5:
+            let requested = parts[4]
+            let normalized = QXValidator.normalize(bundle)
+            if let script = normalized.scripts.first(where: { $0.filename == requested }) {
+                return plain(200, script.content, type: "application/javascript; charset=utf-8")
+            }
+            return plain(404, "未找到脚本：\(requested)\n")
+        default:
+            return plain(404, "不支持的资源类型。\n")
+        }
+    }
+
     private func pairRemote(_ context: ChannelHandlerContext) {
         guard !runtime.configuration.password.isEmpty,
-              let address = context.channel.remoteAddress?.ipAddress else { return }
+              let address = normalizedRemoteIP(context.channel) else { return }
         runtime.pair(address)
+    }
+
+    private func normalizedRemoteIP(_ channel: Channel) -> String? {
+        guard let raw = channel.remoteAddress?.ipAddress else { return nil }
+        if raw.hasPrefix("::ffff:") {
+            return String(raw.dropFirst(7))
+        }
+        return raw
     }
 
     private static var macName: String {
@@ -833,6 +1160,50 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
         )
     }
 
+    /// Authoritative direct-LAN status check for companion apps so iOS never falsely reports "disconnected"
+    /// when Mac is already actively receiving proxy traffic from this phone.
+    private func statusJSON(accepted: Bool, context: ChannelHandlerContext) -> Data {
+        guard accepted else {
+            let body = (try? JSONSerialization.data(withJSONObject: ["ok": false, "error": "需要配对口令"], options: [.sortedKeys])) ?? Data()
+            return HTTPCodec.encodeResponse(
+                status: 401,
+                headers: [
+                    Header(name: "Content-Type", value: "application/json; charset=utf-8"),
+                    Header(name: "Cache-Control", value: "no-store"),
+                    Header(name: "Connection", value: "close"),
+                ],
+                body: body
+            )
+        }
+        let snapshot = runtime.phoneStatus()
+        let clientIP = normalizedRemoteIP(context.channel) ?? ""
+        let proxyActive = isLoopback(context.channel)
+            ? true
+            : (!clientIP.isEmpty && snapshot.activeProxyPhones.contains(clientIP))
+        var object: [String: Any] = [
+            "ok": true,
+            "mac": Self.macName,
+            "port": runtime.currentListenPort(),
+            "clientIP": clientIP,
+            "paired": isLoopback(context.channel) || (!clientIP.isEmpty && snapshot.pairedAddresses.contains(clientIP)),
+            "proxyActive": proxyActive,
+            "activePhones": snapshot.activeProxyPhones,
+        ]
+        if let vpnSummary = runtime.currentVPNSummary(), !vpnSummary.isEmpty {
+            object["vpnSummary"] = vpnSummary
+        }
+        let body = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
+        return HTTPCodec.encodeResponse(
+            status: 200,
+            headers: [
+                Header(name: "Content-Type", value: "application/json; charset=utf-8"),
+                Header(name: "Cache-Control", value: "no-store"),
+                Header(name: "Connection", value: "close"),
+            ],
+            body: body
+        )
+    }
+
     /// Landing page for a phone camera that scanned the pairing QR code.
     private func pairPage(accepted: Bool, path: String) -> String {
         let style = "font-family:-apple-system,Roboto,sans-serif;max-width:40rem;margin:2rem auto;line-height:1.6;padding:0 1rem"
@@ -846,24 +1217,70 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
         let port = runtime.currentListenPort()
         let query = path.split(separator: "?", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
         let deepLink = "intent://pair?\(query)&host=\(address)&port=\(port)#Intent;scheme=flowkit;package=dev.flowkit.android;end"
-        let button = "display:inline-block;padding:.7rem 1.2rem;border-radius:999px;background:#111;color:#fff;text-decoration:none;font-weight:600"
+        let iosDeepLink = "flowkit://pair?\(query)&host=\(address)&port=\(port)"
+        let button = "display:inline-block;padding:.72rem 1.25rem;border-radius:999px;background:#007AFF;color:#fff;text-decoration:none;font-weight:600"
+        let darkButton = "display:inline-block;padding:.72rem 1.25rem;border-radius:999px;background:#111;color:#fff;text-decoration:none;font-weight:600"
         return """
         <!doctype html>
         <html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Flowkit 配对</title>
         <body style="\(style)">
-        <h1>已和 Mac 配对</h1>
+        <h1>已和 Mac 配对 ✓</h1>
         <p>这台手机经过 Flowkit 代理时不用再填用户名和密码。</p>
-        <h2>Android</h2>
-        <p><a style="\(button)" href="\(deepLink)">在 Flowkit App 中打开</a></p>
-        <p>App 会自动连接 Mac、开启抓包，并引导你安装 <a href="/flowkit/ca.cer">Flowkit CA 证书</a>。</p>
         <h2>iPhone / iPad</h2>
+        <p><a style="\(button)" href="\(iosDeepLink)">在 Flowkit App 中一键连接</a></p>
         <ol>
-        <li>点这里安装 <a href="/flowkit/ca.cer">Flowkit CA</a>，到 设置 → 通用 → VPN 与设备管理 安装描述文件。</li>
-        <li>设置 → 通用 → 关于本机 → 证书信任设置，打开 Flowkit CA 的完全信任。</li>
-        <li>设置 → 无线局域网 → 当前网络 → 配置代理 → 手动，服务器填 \(address)，端口填 \(port)，不用打开认证。</li>
+        <li>点这里安装 <a href="/flowkit/ca.cer">Flowkit CA 证书</a> → 设置 → 通用 → VPN 与设备管理 安装。</li>
+        <li>设置 → 通用 → 关于本机 → 证书信任设置，打开 Flowkit CA 完全信任。</li>
+        <li>设置 → 无线局域网 → 当前网络 → 配置代理 → 手动，服务器填 <code>\(address)</code>，端口填 <code>\(port)</code>（认证保持关闭，并先关闭手机 VPN / 圈 X）。</li>
         </ol>
+        <h2>Android</h2>
+        <p><a style="\(darkButton)" href="\(deepLink)">在 Flowkit App 中打开</a></p>
+        <p>App 会自动连接 Mac、开启抓包，并引导你安装 <a href="/flowkit/ca.cer">Flowkit CA 证书</a>。</p>
         </body></html>
         """
+    }
+
+    /// Lightweight proxy verification endpoint (`http://flowkit.probe/check`) confirming phone traffic traverses this proxy.
+    /// If authenticated via `X-Flowkit-Token` (even on a different interface than initial pairing), automatically whitelists this real proxy client IP.
+    private func serveProxyProbe(_ request: RawRequest, context: ChannelHandlerContext) -> Bool {
+        let host = (request.value("Host") ?? "").split(separator: ":").first.map { String($0).lowercased() } ?? ""
+        let uriHost = URL(string: request.uri)?.host?.lowercased() ?? ""
+        guard host == "flowkit.probe" || uriHost == "flowkit.probe" else { return false }
+
+        let probeAuthorized = authorized(request, context: context) || tokenAccepted(request, path: request.uri, context: context)
+        guard probeAuthorized else {
+            write(proxyAuthRequired(), context: context)
+            context.close(promise: nil)
+            phase = .closed
+            return true
+        }
+        if !isLoopback(context.channel), let ip = normalizedRemoteIP(context.channel) {
+            if !runtime.configuration.password.isEmpty {
+                runtime.pair(ip)
+            }
+            runtime.noteProxyPhone(ip)
+        }
+        let clientIP = normalizedRemoteIP(context.channel) ?? ""
+        var payload: [String: Any] = ["ok": true, "mac": Self.macName, "port": runtime.currentListenPort(), "clientIP": clientIP]
+        if let vpnSummary = runtime.currentVPNSummary(), !vpnSummary.isEmpty {
+            payload["vpnSummary"] = vpnSummary
+        }
+        let body = (try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])) ?? Data()
+        write(
+            HTTPCodec.encodeResponse(
+                status: 200,
+                headers: [
+                    Header(name: "Content-Type", value: "application/json; charset=utf-8"),
+                    Header(name: "Cache-Control", value: "no-store"),
+                    Header(name: "Connection", value: "close"),
+                ],
+                body: body
+            ),
+            context: context
+        )
+        context.close(promise: nil)
+        phase = .closed
+        return true
     }
 
     private func installPage() -> String {
@@ -980,7 +1397,7 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
 
     private func authorized(_ request: RawRequest, context: ChannelHandlerContext) -> Bool {
         if isLoopback(context.channel) && !runtime.configuration.requireLoopbackAuth { return true }
-        if let address = context.channel.remoteAddress?.ipAddress, runtime.isPaired(address) { return true }
+        if let address = normalizedRemoteIP(context.channel), runtime.isPaired(address) { return true }
         guard !runtime.configuration.password.isEmpty else { return false }
         return HTTPCodec.basicMatches(
             header: request.value("Proxy-Authorization"),
@@ -1017,8 +1434,8 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
     }
 
     private func controlPath(_ uri: String) -> String? {
-        if uri.hasPrefix("/flowkit/") { return uri }
-        guard let url = URL(string: uri), url.path.hasPrefix("/flowkit/") else { return nil }
+        if uri.hasPrefix("/flowkit/") || uri.hasPrefix("/qx/") { return uri }
+        guard let url = URL(string: uri), (url.path.hasPrefix("/flowkit/") || url.path.hasPrefix("/qx/")) else { return nil }
         return url.path + (url.query.map { "?\($0)" } ?? "")
     }
 
