@@ -174,6 +174,31 @@ struct PhonePairing: Equatable {
     var hostPort: String { "\(address):\(port)" }
 }
 
+/// The one reading of the phone connection that every Mac surface shows. A phone paired in an
+/// earlier session is only remembered: it is never shown as connected until it is back online.
+enum PhoneLink: Equatable {
+    /// LAN access is off.
+    case off
+    /// LAN access is on but the proxy is not listening, so no phone can reach this Mac.
+    case notListening
+    /// Listening; no phone has ever paired.
+    case waitingForScan
+    /// Listening; these phones paired before, none is online now.
+    case remembered([String])
+    /// The phone app holds the live connection; no proxy traffic yet.
+    case appOnline(Int)
+    /// Proxy traffic from these phones reached this Mac.
+    case capturing([String])
+
+    /// A phone is really talking to this Mac right now.
+    var isLive: Bool {
+        switch self {
+        case .appOnline, .capturing: return true
+        default: return false
+        }
+    }
+}
+
 struct DomainNode: Identifiable, Hashable {
     var id: String { name }
     var name: String
@@ -387,10 +412,12 @@ final class AppModel: ObservableObject {
             statusMessage = "演示数据（未启动代理）"
             sessionName = "演示会话"
             #if DEBUG
-            // Screenshot helper (debug builds, demo data only): -FlowkitShot phone|assistant|rules|setup
+            // Screenshot helper (debug builds, demo data only): -FlowkitShot phone|assistant|rules|setup|empty
             let args = CommandLine.arguments
             if let index = args.firstIndex(of: "-FlowkitShot"), index + 1 < args.count {
                 launchPage = SidebarItem(storageKey: args[index + 1])
+                // The device chooser shown before anything is captured.
+                if args[index + 1] == "empty" { flows = [] }
             }
             #endif
         } else {
@@ -556,6 +583,15 @@ final class AppModel: ObservableObject {
             address: address, port: guide.port, username: guide.username, password: password,
             url: "http://\(address):\(guide.port)/flowkit/pair?token=\(token)", isDemo: false
         )
+    }
+
+    var phoneLink: PhoneLink {
+        guard allowLAN else { return .off }
+        guard running else { return .notListening }
+        if !phoneStatus.activeProxyPhones.isEmpty { return .capturing(phoneStatus.activeProxyPhones) }
+        if phoneStatus.liveViewerCount > 0 { return .appOnline(phoneStatus.liveViewerCount) }
+        if !phoneStatus.pairedAddresses.isEmpty { return .remembered(phoneStatus.pairedAddresses) }
+        return .waitingForScan
     }
 
     /// Opening the 连接手机 page: turn on LAN access and start the proxy so the QR code shows at once.
@@ -726,7 +762,8 @@ final class AppModel: ObservableObject {
         server = nil
         running = false
         editorToken = nil
-        phoneStatus = PhoneConnectionSnapshot(pairedAddresses: savedPairedPhones)
+        // Stopped: no phone can be online. Remembered pairings come back with the next start.
+        phoneStatus = PhoneConnectionSnapshot()
         await stopping?.stop()
     }
 
@@ -1415,8 +1452,8 @@ final class AppModel: ObservableObject {
         autoSystemProxy = file.autoSystemProxy
         maxFlows = max(200, file.maxFlows)
         onboarded = file.onboarded
-        savedPairedPhones = file.pairedPhones
-        phoneStatus = PhoneConnectionSnapshot(pairedAddresses: file.pairedPhones)
+        // Older builds also recorded the Mac's own loopback address as a phone.
+        savedPairedPhones = file.pairedPhones.filter { !LANAddress.isLoopback($0) }
         upstreamMode = file.upstreamMode
         upstreamHost = file.upstreamHost.isEmpty ? "127.0.0.1" : file.upstreamHost
         upstreamPortText = String(file.upstreamPort == 0 ? 7890 : file.upstreamPort)

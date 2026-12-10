@@ -335,26 +335,35 @@ struct PhoneLiveStatusCard: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        let status = model.phoneStatus
-        let hasProxyTraffic = !status.activeProxyPhones.isEmpty
-        let hasLivePhone = status.liveViewerCount > 0 || !status.pairedAddresses.isEmpty
-        let color: Color = hasProxyTraffic ? FlowColors.green : hasLivePhone ? FlowColors.blue : FlowColors.grayTile
-        let symbol = hasProxyTraffic ? "checkmark.circle.fill" : hasLivePhone ? "iphone.radiowaves.left.and.right" : "qrcode.viewfinder"
+        let link = model.phoneLink
+        let color: Color
+        let symbol: String
+        switch link {
+        case .capturing:
+            color = FlowColors.green
+            symbol = "checkmark.circle.fill"
+        case .appOnline:
+            color = FlowColors.blue
+            symbol = "iphone.radiowaves.left.and.right"
+        default:
+            color = FlowColors.grayTile
+            symbol = "qrcode.viewfinder"
+        }
 
-        InsetGroupedCard(padding: 13) {
+        return InsetGroupedCard(padding: 13) {
             HStack(spacing: 12) {
                 AppIconSquare(symbol: symbol, color: color, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title(status, hasProxyTraffic: hasProxyTraffic))
+                    Text(title(link))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(FlowColors.inkPrimary)
-                    Text(subtitle(hasProxyTraffic: hasProxyTraffic, hasLivePhone: hasLivePhone))
+                    Text(subtitle(link))
                         .font(.system(size: 11.5))
                         .foregroundStyle(FlowColors.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
-                if hasProxyTraffic {
+                if case .capturing = link {
                     Button("查看手机请求") { model.navigate(.all) }
                         .buttonStyle(.borderedProminent)
                         .tint(FlowColors.green)
@@ -370,31 +379,35 @@ struct PhoneLiveStatusCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func title(_ status: PhoneConnectionSnapshot, hasProxyTraffic: Bool) -> String {
-        if hasProxyTraffic {
-            return "正在抓手机流量（\(status.activeProxyPhones.joined(separator: "、"))）"
-        }
-        if status.liveViewerCount > 0 {
-            return "已连上 \(status.liveViewerCount) 台手机，等手机打开 Wi‑Fi 代理…"
-        }
-        if !status.pairedAddresses.isEmpty {
-            return "已配对手机（\(status.pairedAddresses.joined(separator: "、"))），等手机流量进来…"
-        }
+    private func title(_ link: PhoneLink) -> String {
         if model.demoMode { return "演示模式不会真的连接手机" }
-        if !model.allowLAN && !model.preparingPhonePairing { return "手机连接已关闭" }
-        return model.phonePairing != nil ? "等待手机扫码…" : "正在准备…"
+        switch link {
+        case .capturing(let phones):
+            return "正在抓手机流量（\(phones.joined(separator: "、"))）"
+        case .appOnline(let count):
+            return "已连上 \(count) 台手机，等手机打开 Wi‑Fi 代理…"
+        case .remembered, .waitingForScan:
+            return model.phonePairing != nil ? "等待手机扫码…" : "正在准备…"
+        case .notListening:
+            return model.preparingPhonePairing ? "正在准备…" : "抓包没有启动，手机连不上"
+        case .off:
+            return model.preparingPhonePairing ? "正在准备…" : "手机连接已关闭"
+        }
     }
 
-    private func subtitle(hasProxyTraffic: Bool, hasLivePhone: Bool) -> String {
-        if hasProxyTraffic {
+    private func subtitle(_ link: PhoneLink) -> String {
+        switch link {
+        case .capturing:
             return model.vpnSharingActive
                 ? "手机的请求已经到达这台 Mac，并通过 \(model.vpnStatusSummary) 出去。"
                 : "手机的请求已经到达这台 Mac，可以去「抓包记录」里看了。"
-        }
-        if hasLivePhone {
+        case .appOnline:
             return "按手机 App 顶部的提示打开 Wi‑Fi 代理；关掉手机自己的 VPN 后会自动共享这台 Mac 的网络。"
+        case .remembered(let phones):
+            return "以前配对过的手机（\(phones.joined(separator: "、"))）打开 Flowkit 会自动连上；连不上或换了手机就扫上面的二维码。"
+        default:
+            return "手机和 Mac 要连同一个 Wi‑Fi。扫码成功后这里会变成绿色。"
         }
-        return "手机和 Mac 要连同一个 Wi‑Fi。扫码成功后这里会变成绿色。"
     }
 }
 

@@ -88,6 +88,7 @@ extension AppModel {
     @discardableResult
     func startRecording(
         name: String,
+        appName: String? = nil,
         goal: RecordingGoal = .general,
         autoStartProxy: Bool = true,
         clearPrevious: Bool = false
@@ -104,7 +105,8 @@ extension AppModel {
         }
         let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = cleaned.isEmpty ? "\(goal.title)任务 \(Self.shortTime())" : cleaned
-        let session = RecordingSession(name: title, goal: goal, startedAt: Date())
+        let app = appName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let session = RecordingSession(name: title, appName: app?.isEmpty == false ? app : nil, goal: goal, startedAt: Date())
         activeRecording = session
         statusMessage = "正在录制「\(title)」…"
         return session
@@ -137,11 +139,29 @@ extension AppModel {
         return activeRecording ?? recordings.first
     }
 
+    /// The analysis points an AI needs for one recording (the latest when `idString` is nil).
+    func recordingBrief(for idString: String?) -> RecordingBrief {
+        TrafficAnalyzer.buildBrief(flows: flows, recording: recording(for: idString))
+    }
+
+    /// What 复制一句话指令 copies: which app and recording, and the short route through the MCP tools.
     func aiPrompt(for recording: RecordingSession?) -> String {
-        if let recording {
-            return "请通过 flowkit MCP 分析我刚录制的「\(recording.name)」（批次 ID: \(recording.id.uuidString)）。目标：\(recording.goal.promptHint)"
+        AssistantPrompt.workflow(
+            goal: recording?.goal ?? .general,
+            appName: recording?.appName,
+            recordingID: recording?.id,
+            recordingName: recording?.name
+        )
+    }
+
+    func setAppName(_ name: String, forRecording id: UUID) {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = cleaned.isEmpty ? nil : cleaned
+        if activeRecording?.id == id {
+            activeRecording?.appName = value
+        } else if let index = recordings.firstIndex(where: { $0.id == id }) {
+            recordings[index].appName = value
         }
-        return "请通过 flowkit MCP 查看我当前抓取的流量，帮我分析去广告、分流规则或接口重写，先在 Flowkit 本地试跑让我验证，满意后导出到 Quantumult X。"
     }
 
     // MARK: - QX Rule Bundles
@@ -315,10 +335,12 @@ extension AppModel {
         }
     }
 
+    /// `$task.fetch` in the script answers with `mockFetchBody`, or the captured response of `flowID`.
     func testQXScript(
         script: String,
         phase: QXScriptPhase,
-        flowID: UUID?
+        flowID: UUID?,
+        mockFetchBody: String? = nil
     ) -> QXScriptRunResult {
         if let flowID, let flow = flow(flowID) {
             let reqDecoded = BodyCodec.decodeForDisplay(body: flow.requestFinal.body, headers: flow.requestFinal.headers)
@@ -335,7 +357,9 @@ extension AppModel {
                 requestBody: reqBody,
                 responseStatus: resp?.status ?? 200,
                 responseHeaders: resp?.headers ?? [],
-                responseBody: respBody
+                responseBody: respBody,
+                mockFetchStatus: resp?.status ?? 200,
+                mockFetchBody: mockFetchBody ?? respBody
             )
         }
         return QXScriptEngine.run(
@@ -347,7 +371,8 @@ extension AppModel {
             requestBody: "",
             responseStatus: 200,
             responseHeaders: [Header(name: "Content-Type", value: "application/json")],
-            responseBody: "{}"
+            responseBody: "{}",
+            mockFetchBody: mockFetchBody ?? "{}"
         )
     }
 

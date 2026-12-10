@@ -100,6 +100,7 @@ final class MCPBridgeServer: @unchecked Sendable {
             _ = result
             let session = await model.startRecording(
                 name: name,
+                appName: args["app_name"] as? String,
                 goal: goal,
                 autoStartProxy: autoStart,
                 clearPrevious: clearPrev
@@ -119,15 +120,23 @@ final class MCPBridgeServer: @unchecked Sendable {
             return (200, Self.okJSON(status))
 
         case "/api/flowkit_stop_recording":
-            let digest = await MainActor.run { model.stopRecording() }
-            return (200, Self.okEncodable(digest))
+            let brief = await MainActor.run { () -> RecordingBrief in
+                _ = model.stopRecording()
+                return model.recordingBrief(for: nil)
+            }
+            return (200, Self.okEncodable(brief))
+
+        case "/api/flowkit_get_recording_brief":
+            let recordingID = args["recording_id"] as? String
+            let brief = await MainActor.run { model.recordingBrief(for: recordingID) }
+            return (200, Self.okEncodable(brief))
 
         case "/api/flowkit_list_domains":
             let recordingID = args["recording_id"] as? String
             let onlyAds = (args["only_suspicious_ads"] as? Bool) ?? false
             let excludeAds = (args["exclude_ads_and_trackers"] as? Bool) ?? false
             let onlyErrors = (args["only_errors"] as? Bool) ?? false
-            let limit = max(1, min(200, (args["limit"] as? Int) ?? 60))
+            let limit = max(1, min(200, (args["limit"] as? Int) ?? 30))
 
             let domains: [DomainSummary] = await MainActor.run {
                 let rec = model.recording(for: recordingID)
@@ -169,7 +178,7 @@ final class MCPBridgeServer: @unchecked Sendable {
             let statusPrefix = (args["status_prefix"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let bodyNeedle = (args["body_contains"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let onlyJSON = (args["only_json"] as? Bool) ?? false
-            let limit = max(1, min(100, (args["limit"] as? Int) ?? 30))
+            let limit = max(1, min(100, (args["limit"] as? Int) ?? 20))
 
             let headlines: [FlowHeadline] = await MainActor.run {
                 let rec = recordingID != nil ? model.recording(for: recordingID) : nil
@@ -201,18 +210,26 @@ final class MCPBridgeServer: @unchecked Sendable {
                 return (400, Self.errorJSON("请传入有效的 flow_id UUID。"))
             }
             let redacted = (args["redacted"] as? Bool) ?? true
-            let maxChars = max(500, min(50_000, (args["max_body_chars"] as? Int) ?? 8000))
+            let requestedChars = args["max_body_chars"] as? Int
+            let maxChars = max(500, min(50_000, requestedChars ?? 3000))
 
             let payload: [String: Any]? = await MainActor.run {
                 guard let flow = model.flow(flowID) else { return nil }
                 let reqHeaders = redacted ? TrafficRedactor.redactHeaders(flow.requestFinal.headers) : flow.requestFinal.headers
                 let reqRawText = Inspect.bodyText(flow.requestFinal) ?? ""
-                let reqText = redacted ? TrafficRedactor.redactBodyText(reqRawText, contentType: flow.requestFinal.value("Content-Type") ?? "") : reqRawText
+                let reqText = redacted
+                    ? TrafficRedactor.redactBodyText(reqRawText, contentType: flow.requestFinal.value("Content-Type") ?? "", pretty: false)
+                    : reqRawText
 
                 let resp = flow.responseFinal ?? flow.responseOriginal
                 let respHeaders = resp.map { redacted ? TrafficRedactor.redactHeaders($0.headers) : $0.headers } ?? []
                 let respRawText = resp.flatMap { Inspect.bodyText($0) } ?? ""
-                let respText = redacted ? TrafficRedactor.redactBodyText(respRawText, contentType: flow.contentType) : respRawText
+                let respText = redacted
+                    ? TrafficRedactor.redactBodyText(respRawText, contentType: flow.contentType, pretty: false)
+                    : respRawText
+                // HTML pages rarely hold what a rule needs; show a taste unless the caller asked for more.
+                let isHTML = flow.contentType.lowercased().contains("html")
+                let respChars = isHTML && requestedChars == nil ? 500 : maxChars
 
                 return [
                     "id": flow.id.uuidString,
@@ -231,8 +248,8 @@ final class MCPBridgeServer: @unchecked Sendable {
                     "requestBody": String(reqText.prefix(maxChars)),
                     "requestBodyTruncated": reqText.count > maxChars,
                     "responseHeaders": respHeaders.map { ["name": $0.name, "value": $0.value] },
-                    "responseBody": String(respText.prefix(maxChars)),
-                    "responseBodyTruncated": respText.count > maxChars,
+                    "responseBody": String(respText.prefix(respChars)),
+                    "responseBodyTruncated": respText.count > respChars,
                 ]
             }
             guard let payload else {
@@ -246,8 +263,9 @@ final class MCPBridgeServer: @unchecked Sendable {
             let phase = QXScriptPhase(rawValue: phaseRaw) ?? .responseBody
             let flowID = (args["flow_id"] as? String).flatMap(UUID.init(uuidString:))
 
+            let mockFetchBody = args["mock_fetch_body"] as? String
             let (runResult, secretIssues) = await MainActor.run {
-                let res = model.testQXScript(script: script, phase: phase, flowID: flowID)
+                let res = model.testQXScript(script: script, phase: phase, flowID: flowID, mockFetchBody: mockFetchBody)
                 let secrets = TrafficRedactor.scanScriptForHardcodedSecrets(script)
                 return (res, secrets)
             }
@@ -261,6 +279,9 @@ final class MCPBridgeServer: @unchecked Sendable {
                 "consoleLogs": runResult.consoleLogs,
                 "notifications": runResult.notifications.map { ["title": $0.title, "subtitle": $0.subtitle, "message": $0.message] },
                 "prefsWrites": runResult.prefsWrites,
+                "fetchCalls": (runResult.fetchCalls ?? []).map {
+                    ["url": $0.url, "method": $0.method, "headerNames": $0.headerNames, "bodyLength": $0.bodyLength]
+                },
                 "durationMs": Int(runResult.durationMs.rounded()),
                 "securityWarnings": secretIssues,
             ]
@@ -355,7 +376,7 @@ final class MCPBridgeServer: @unchecked Sendable {
     }
 
     private static func okJSON(_ dataObject: Any) -> Data {
-        let envelope: [String: Any] = ["ok": true, "data": dataObject]
+        let envelope: [String: Any] = ["ok": true, "data": CompactJSON.prune(dataObject)]
         return (try? JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data(#"{"ok":true}"#.utf8)
     }
 

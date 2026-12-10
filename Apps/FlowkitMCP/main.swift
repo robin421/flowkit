@@ -10,13 +10,14 @@ final class FlowkitMCPServer {
     private let serverInstructions = """
     Flowkit is a macOS/iPhone HTTP(S) capture proxy & Quantumult X rule workshop designed for non-technical users.
     Preferred workflow when helping a user with ad-blocking, domain routing, request/response rewriting, or auto check-in scripts:
-    1. Call `flowkit_get_status` first to verify whether Flowkit proxy, phone connection, and HTTPS CA trust are ready.
-    2. Use `flowkit_start_recording` (or ask the user to reproduce actions in their phone app) and then `flowkit_stop_recording` to get a compact domain & JSON digest.
-    3. Use `flowkit_list_domains` / `flowkit_probe_domains` / `flowkit_search_flows` before calling `flowkit_inspect_flow` (keep `redacted: true` by default so cookies/tokens are never exposed).
-    4. Before saving any Quantumult X JS script, always test it against a captured flow using `flowkit_test_qx_script` and fix any syntax/runtime issues.
-    5. Save rules via `flowkit_save_qx_bundle` with clear plain-Chinese `summary` and per-rule `reason`, then enable live sandbox trial via `flowkit_set_trial_mode` so the user can refresh their phone app to verify immediately.
-    6. Once verified (or requested), call `flowkit_export_qx_bundle` to safely sync `flowkit_*.js` scripts into Quantumult X iCloud Scripts and produce standard Quantumult X snippets (auto-including `hostname = ...`), a one-tap `quantumult-x://` link (per-policy `force-policy` + `update-interval=-1` offline cache), AND `mobileImportURL` (`http://<MacIP>:<Port>/qx/import/<UUID>`) that the user can open on iPhone Safari/Camera to auto-add directly into Quantumult X.
-    7. Security & ethics: NEVER hardcode real Cookies, Authorization headers, or tokens in scripts (always use `$prefs.setValueForKey` / `$prefs.valueForKey`), and NEVER modify Quantumult X `.conf` files directly. If the user explicitly asks for routing-only without ad-blocking, pass `exclude_ads_and_trackers: true` to `flowkit_list_domains` and omit `reject` rules.
+    1. If the user names a recording (or just finished one), call `flowkit_get_recording_brief` FIRST: one call returns the ranked candidate endpoints with parameter names, redacted values, cookie key names and signature hints. Do not list every domain or search every flow before that.
+    2. Only when there is no recording yet: call `flowkit_get_status`, then `flowkit_start_recording` and ask the user to reproduce the actions; `flowkit_stop_recording` returns the same brief.
+    3. Call `flowkit_inspect_flow` for at most the 1-2 most likely flows (keep `redacted: true`). Use `flowkit_list_domains` / `flowkit_search_flows` / `flowkit_probe_domains` only when the brief is not enough.
+    4. If an endpoint carries a signature parameter whose algorithm cannot be derived from the captured traffic, STOP and ask the user before searching the web or reverse engineering it.
+    5. Before saving any Quantumult X JS script, test it once with `flowkit_test_qx_script` (sandbox globals: $request, $response, $prefs, $notify, $task.fetch, $done, console.log; $task.fetch is recorded, never sent, and answers with the captured response of `flow_id`).
+    6. Save rules via `flowkit_save_qx_bundle` with clear plain-Chinese `summary` and per-rule `reason`, then enable live sandbox trial via `flowkit_set_trial_mode` so the user can refresh their phone app to verify immediately.
+    7. Once verified (or requested), call `flowkit_export_qx_bundle` to safely sync `flowkit_*.js` scripts into Quantumult X iCloud Scripts and produce standard Quantumult X snippets (auto-including `hostname = ...`), a one-tap `quantumult-x://` link (per-policy `force-policy` + `update-interval=-1` offline cache), AND `mobileImportURL` (`http://<MacIP>:<Port>/qx/import/<UUID>`) that the user can open on iPhone Safari/Camera to auto-add directly into Quantumult X.
+    8. Security & ethics: NEVER hardcode real Cookies, Authorization headers, or tokens in scripts (always use `$prefs.setValueForKey` / `$prefs.valueForKey`), and NEVER modify Quantumult X `.conf` files directly. If the user explicitly asks for routing-only without ad-blocking, pass `exclude_ads_and_trackers: true` to `flowkit_list_domains` and omit `reject` rules.
     """
 
     func run() {
@@ -180,7 +181,8 @@ final class FlowkitMCPServer {
             requestBody: reqBody,
             responseStatus: 200,
             responseHeaders: [Header(name: "Content-Type", value: "application/json")],
-            responseBody: respBody
+            responseBody: respBody,
+            mockFetchBody: (arguments["mock_fetch_body"] as? String) ?? respBody
         )
         let secretIssues = TrafficRedactor.scanScriptForHardcodedSecrets(script)
         let dict: [String: Any] = [
@@ -192,6 +194,7 @@ final class FlowkitMCPServer {
             "consoleLogs": result.consoleLogs,
             "notifications": result.notifications.map { ["title": $0.title, "subtitle": $0.subtitle, "message": $0.message] },
             "prefsWrites": result.prefsWrites,
+            "fetchCalls": (result.fetchCalls ?? []).map { ["url": $0.url, "method": $0.method, "headerNames": $0.headerNames, "bodyLength": $0.bodyLength] },
             "durationMs": Int(result.durationMs.rounded()),
             "securityWarnings": secretIssues,
         ]
@@ -251,7 +254,7 @@ final class FlowkitMCPServer {
     private func toolTextResult(jsonObject: Any, isError: Bool) -> [String: Any] {
         let text: String
         if JSONSerialization.isValidJSONObject(jsonObject),
-           let data = try? JSONSerialization.data(withJSONObject: jsonObject, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
+           let data = try? JSONSerialization.data(withJSONObject: CompactJSON.prune(jsonObject), options: [.sortedKeys, .withoutEscapingSlashes]),
            let s = String(data: data, encoding: .utf8) {
             text = s
         } else {
@@ -281,12 +284,23 @@ final class FlowkitMCPServer {
                 ],
             ],
             [
+                "name": "flowkit_get_recording_brief",
+                "description": "【先调用这个】一次拿到某次录制的分析要点：按目标（签到/去广告/分流/改包）排好序的候选接口（方法、路径、出现次数、参数名与脱敏示例值、Cookie 键名、单行响应预览、flow_id），以及签名参数、时间戳等线索。不用再列全部域名或搜索全部请求。",
+                "inputSchema": [
+                    "type": "object",
+                    "properties": [
+                        "recording_id": ["type": "string", "description": "录制批次 UUID；不传则用最近一次录制"],
+                    ],
+                ],
+            ],
+            [
                 "name": "flowkit_start_recording",
                 "description": "开始一个新的场景录制批次（用于隔离某一个 App 的去广告/分流/改包/签到操作流量）。若代理未启动可自动启动且不破坏电脑 Quantumult X。",
                 "inputSchema": [
                     "type": "object",
                     "properties": [
                         "name": ["type": "string", "description": "任务名称，如“小红书去广告”或“B站自动签到”"],
+                        "app_name": ["type": "string", "description": "可选：目标 App 名称，如“什么值得买”"],
                         "goal": ["type": "string", "enum": ["adblock", "routing", "rewrite", "checkin", "general"], "description": "录制目标"],
                         "auto_start_proxy": ["type": "boolean", "description": "若代理未开启是否自动开启（默认 true，不接管 Mac 系统代理，专供手机连接）"],
                         "clear_previous": ["type": "boolean", "description": "是否清空之前的历史抓包（默认 false，推荐用录制时间窗隔离）"],
@@ -296,7 +310,7 @@ final class FlowkitMCPServer {
             ],
             [
                 "name": "flowkit_stop_recording",
-                "description": "停止当前场景录制，并立刻返回压缩去噪后的域名画像、疑似广告域名、失败/高延迟域名、疑似签到接口与 Top JSON 接口摘要。",
+                "description": "停止当前场景录制，并返回和 flowkit_get_recording_brief 相同的分析要点（候选接口、参数、签名线索）。",
                 "inputSchema": [
                     "type": "object",
                     "properties": [:] as [String: Any],
@@ -312,7 +326,7 @@ final class FlowkitMCPServer {
                         "only_suspicious_ads": ["type": "boolean", "description": "可选：仅看疑似广告/埋点域名"],
                         "exclude_ads_and_trackers": ["type": "boolean", "description": "可选：排除疑似广告与统计埋点域名（默认 false；用户明确说不要广告时传 true）"],
                         "only_errors": ["type": "boolean", "description": "可选：仅看出现失败或 4xx/5xx 的域名"],
-                        "limit": ["type": "integer", "description": "返回最大域名数（默认 60）"],
+                        "limit": ["type": "integer", "description": "返回最大域名数（默认 30）"],
                     ],
                 ],
             ],
@@ -345,7 +359,7 @@ final class FlowkitMCPServer {
                         "status_prefix": ["type": "string", "description": "可选：状态码开头，如 200 / 4 / 5"],
                         "body_contains": ["type": "string", "description": "可选：响应正文包含关键字"],
                         "only_json": ["type": "boolean", "description": "可选：仅返回 JSON 接口"],
-                        "limit": ["type": "integer", "description": "返回最大条数（默认 30）"],
+                        "limit": ["type": "integer", "description": "返回最大条数（默认 20）"],
                     ],
                 ],
             ],
@@ -357,14 +371,14 @@ final class FlowkitMCPServer {
                     "properties": [
                         "flow_id": ["type": "string", "description": "目标流量的 UUID"],
                         "redacted": ["type": "boolean", "description": "是否自动脱敏敏感凭证（默认 true，强烈建议保持 true）"],
-                        "max_body_chars": ["type": "integer", "description": "请求/响应正文最大返回字符数（默认 8000）"],
+                        "max_body_chars": ["type": "integer", "description": "请求/响应正文最大返回字符数（默认 3000；HTML 页面默认只给前 500 字，需要更多时显式调大）"],
                     ],
                     "required": ["flow_id"],
                 ],
             ],
             [
                 "name": "flowkit_test_qx_script",
-                "description": "使用 Flowkit 内置 JavaScriptCore 沙盒试跑 Quantumult X JS 脚本（支持 $request/$response/$prefs/$notify/console.log/$done），校验语法、运行结果与是否存在硬编码凭证。",
+                "description": "使用 Flowkit 内置 JavaScriptCore 沙盒试跑 Quantumult X JS 脚本，校验语法、运行结果与是否存在硬编码凭证。沙盒提供 $request、$response、$prefs、$notify、$task.fetch、$done、console.log。$task.fetch 不发真实请求：结果的 fetchCalls 记录脚本会发出的请求，返回值是 flow_id 那条抓包的真实响应（或 mock_fetch_body）。签到脚本可以直接这样验证。",
                 "inputSchema": [
                     "type": "object",
                     "properties": [
@@ -373,6 +387,7 @@ final class FlowkitMCPServer {
                         "flow_id": ["type": "string", "description": "可选：用指定真实抓包记录试跑（推荐）"],
                         "sample_url": ["type": "string", "description": "无 flow_id 时的测试 URL"],
                         "sample_response_body": ["type": "string", "description": "无 flow_id 时的模拟响应正文"],
+                        "mock_fetch_body": ["type": "string", "description": "可选：$task.fetch 返回的响应正文（默认用 flow_id 那条抓包的响应）"],
                     ],
                     "required": ["script_content", "phase"],
                 ],
@@ -528,45 +543,18 @@ final class FlowkitMCPServer {
     }
 
     private func getPrompt(name: String, arguments: [String: Any]) -> [String: Any]? {
-        let app = (arguments["app_name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "当前 App"
-        let goal = (arguments["goal"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "改写接口响应"
+        let app = arguments["app_name"] as? String
+        let goalText = arguments["goal"] as? String
         let text: String
         switch name {
         case "adblock_workflow":
-            text = """
-            请帮我给「\(app)」去广告。请按以下流程使用 flowkit MCP，并全程用通俗中文跟我沟通（不要甩给我难懂的底层术语）：
-            1. 先调用 `flowkit_get_status` 确认代理和证书就绪；如果还没录包，调用 `flowkit_start_recording(name: "\(app)去广告", goal: "adblock")` 并告诉我现在去手机打开 App 触发广告。
-            2. 我操作完后，调用 `flowkit_stop_recording` / `flowkit_list_domains` 找出广告 SDK 域名和广告 JSON 接口（如开屏/信息流广告），按需用 `flowkit_inspect_flow`（保持脱敏）确认 JSON 字段。
-            3. 如需写 JS 清理 JSON 广告字段，必须先用 `flowkit_test_qx_script` 对真实抓包试跑通过。
-            4. 调用 `flowkit_save_qx_bundle` 保存方案，并立刻调用 `flowkit_set_trial_mode(enabled: true)` 开启本地试跑，让我直接在手机上刷新验证效果。
-            5. 我确认广告消失后，调用 `flowkit_export_qx_bundle` 导出到 Quantumult X。
-            """
+            text = AssistantPrompt.workflow(goal: .adblock, appName: app, recordingID: nil)
         case "routing_workflow":
-            text = """
-            请帮我分析「\(app)」的域名分流（判断哪些走代理、哪些直连、哪些广告拦截），全程用大白话解释：
-            1. 调用 `flowkit_list_domains` 获取域名画像；
-            2. 对不确定是否需要代理的域名调用 `flowkit_probe_domains` 实测连通性与延迟；
-            3. 用 `flowkit_save_qx_bundle(category: "routing", ...)` 保存分流方案，每条规则写明通俗理由；
-            4. 展示分类汇总表，我确认后调用 `flowkit_export_qx_bundle` 导入 Quantumult X。
-            """
+            text = AssistantPrompt.workflow(goal: .routing, appName: app, recordingID: nil)
         case "rewrite_workflow":
-            text = """
-            请帮我实现「\(goal)」的接口重写，并在导入 Quantumult X 前先在 Flowkit 本地验证生效：
-            1. 用 `flowkit_search_flows(only_json: true)` 找到目标接口并用 `flowkit_inspect_flow(redacted: true)` 查看 JSON 结构；
-            2. 编写标准 Quantumult X 重写规则与 JS 脚本（使用 `$response.body` 和 `$done`），并先调用 `flowkit_test_qx_script` 验证运行无报错；
-            3. 调用 `flowkit_save_qx_bundle` + `flowkit_set_trial_mode(enabled: true)` 开启实时试跑，让我立刻在手机验证效果；
-            4. 确认满意后调用 `flowkit_export_qx_bundle` 自动同步脚本并给出 Quantumult X 导入方式。
-            """
+            text = AssistantPrompt.workflow(goal: .rewrite, appName: app, recordingID: nil, extraGoal: goalText)
         case "checkin_workflow":
-            text = """
-            请帮我为「\(app)」生成 Quantumult X 自动签到方案：
-            1. 先调用 `flowkit_search_flows` 找出签到请求，并用 `flowkit_inspect_flow(redacted: true)` 查看 URL、方法和需要的 Header/Cookie 键名（严禁要求或硬编码明文凭证！）；
-            2. 生成两份标准 Quantumult X 脚本：
-               - `flowkit_<app>_cookie.js`（`script-request-header`）：监听请求头，用 `$prefs.setValueForKey` 保存所需 Cookie/Token 并 `$notify` 提示获取成功；
-               - `flowkit_<app>_checkin.js`（`checkinTask`）：用 `$prefs.valueForKey` 读取凭证，通过 `$task.fetch` 发起签到请求并用 `$notify` 播报结果；
-            3. 先用 `flowkit_test_qx_script` 验证脚本语法和 `$prefs` 捕获逻辑通过；
-            4. 调用 `flowkit_save_qx_bundle(category: "checkin", ...)` 保存（含 `tasks` 定时计划如 `0 8 * * *`），再调用 `flowkit_export_qx_bundle` 写入 QX iCloud Scripts 并用简单步骤告诉我怎么完成首次抓 Cookie 与测试运行。
-            """
+            text = AssistantPrompt.workflow(goal: .checkin, appName: app, recordingID: nil)
         default:
             return nil
         }

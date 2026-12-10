@@ -8,6 +8,8 @@ import SwiftUI
 struct AssistantWorkspaceView: View {
     @EnvironmentObject private var model: AppModel
     @State private var taskNameInput = ""
+    /// App name typed on the 刚录完 card when the recording was started without one.
+    @State private var appNameInput = ""
     @State private var selectedGoal: RecordingGoal = .adblock
     @State private var detailTab: BundleDetailTab = .rules
     @State private var scriptTestResults: [UUID: QXScriptRunResult] = [:]
@@ -160,13 +162,14 @@ struct AssistantWorkspaceView: View {
     }
 
     private var phoneStatusTitle: String {
-        if let active = model.phoneStatus.activeProxyPhones.first {
-            return "手机已接入 (\(active))"
+        switch model.phoneLink {
+        case .capturing(let phones):
+            return "手机已接入 (\(phones.first ?? ""))"
+        case .appOnline:
+            return "手机 App 已连上，等手机打开 Wi‑Fi 代理"
+        default:
+            return "手机还没连上"
         }
-        if let paired = model.phoneStatus.pairedAddresses.first {
-            return "已配对手机 (\(paired))"
-        }
-        return "手机还没连上"
     }
 
     private var recordingCard: some View {
@@ -265,8 +268,9 @@ struct AssistantWorkspaceView: View {
                         let name = taskNameInput
                         let goal = selectedGoal
                         Task {
-                            _ = await model.startRecording(name: name, goal: goal, autoStartProxy: true, clearPrevious: false)
+                            _ = await model.startRecording(name: name, appName: name, goal: goal, autoStartProxy: true, clearPrevious: false)
                             taskNameInput = ""
+                            appNameInput = ""
                         }
                     } label: {
                         HStack(spacing: 6) {
@@ -283,7 +287,7 @@ struct AssistantWorkspaceView: View {
                         Divider().overlay(FlowColors.hairline)
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Text("刚录完：\(latest.name)")
+                                Text("刚录完：\(latest.name)\(latest.appName.map { $0 == latest.name ? "" : " · \($0)" } ?? "")")
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(FlowColors.inkPrimary)
                                     .lineLimit(1)
@@ -292,8 +296,17 @@ struct AssistantWorkspaceView: View {
                                     .font(.system(size: 11))
                                     .foregroundStyle(FlowColors.inkSecondary)
                             }
+                            if latest.appName == nil {
+                                TextField("这是哪个 App？如：什么值得买（会写进指令）", text: $appNameInput)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 12.5))
+                                    .onSubmit { model.setAppName(appNameInput, forRecording: latest.id) }
+                            }
                             Button {
-                                model.copy(model.aiPrompt(for: latest), note: "已复制 AI 分析指令，直接发给 Antigravity / Claude Code / Codex")
+                                if latest.appName == nil && !appNameInput.trimmingCharacters(in: .whitespaces).isEmpty {
+                                    model.setAppName(appNameInput, forRecording: latest.id)
+                                }
+                                model.copy(model.aiPrompt(for: model.recording(for: latest.id.uuidString)), note: "已复制 AI 分析指令，直接发给 Antigravity / Claude Code / Codex")
                             } label: {
                                 Label("复制一句话指令发给 AI 分析", systemImage: "doc.on.doc")
                                     .font(.system(size: 12, weight: .medium))

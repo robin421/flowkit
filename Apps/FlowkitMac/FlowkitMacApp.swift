@@ -69,8 +69,9 @@ struct FlowkitCommands: Commands {
                 .keyboardShortcut("e", modifiers: [.command, .shift])
         }
         CommandMenu("抓包") {
-            Button(model.running ? "停止抓包" : "开始抓包（接管系统代理）") { Task { await model.toggleQuickCapture() } }
+            Button(model.running ? "停止抓包" : "抓这台 Mac") { Task { await model.toggleQuickCapture() } }
                 .keyboardShortcut("r")
+            Button("抓手机或平板") { model.navigate(.phone) }
             Button(Distribution.isAppStore ? "设置系统代理…" : (model.systemProxy ? "关闭系统代理" : "打开系统代理")) { model.setSystemProxy(!model.systemProxy) }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
             Button("清空记录") { model.requestClear() }
@@ -101,7 +102,6 @@ struct FlowkitCommands: Commands {
             .keyboardShortcut("e")
             Button("改包规则") { model.navigate(.rules) }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
-            Button("连接手机") { model.navigate(.phone) }
             Divider()
             Button("新手引导与配置…") { model.openOnboarding(step: 0) }
         }

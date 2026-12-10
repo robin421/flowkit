@@ -59,18 +59,25 @@ struct SetupView: View {
     }
 
     private var phoneCard: some View {
-        let status = model.phoneStatus
-        let connected = !status.activeProxyPhones.isEmpty
-        let paired = status.liveViewerCount > 0 || !status.pairedAddresses.isEmpty
+        let link = model.phoneLink
+        let capturing: Bool
+        let title: String
+        switch link {
+        case .capturing: capturing = true; title = "正在抓手机流量"
+        case .appOnline: capturing = false; title = "手机已连上"
+        case .notListening: capturing = false; title = "手机连接已开启，抓包未启动"
+        case .remembered, .waitingForScan: capturing = false; title = "手机连接已开启，等待手机连接"
+        case .off: capturing = false; title = "手机连接未开启"
+        }
         return InsetGroupedCard(padding: 14) {
             HStack(spacing: 12) {
                 AppIconSquare(
-                    symbol: connected ? "iphone.radiowaves.left.and.right" : "iphone",
-                    color: connected ? FlowColors.green : paired ? FlowColors.blue : FlowColors.teal,
+                    symbol: capturing ? "iphone.radiowaves.left.and.right" : "iphone",
+                    color: capturing ? FlowColors.green : link.isLive ? FlowColors.blue : FlowColors.teal,
                     size: 30
                 )
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(connected ? "正在抓手机流量" : paired ? "手机已配对" : model.allowLAN ? "手机连接已开启" : "手机连接未开启")
+                    Text(title)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(FlowColors.inkPrimary)
                     Text("在「连接手机」页扫码即可。手机连接开启后，这台 Mac 会在局域网上接受带配对密码的连接。")

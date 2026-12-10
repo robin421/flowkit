@@ -188,26 +188,37 @@ struct CaptureControl: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Button {
-                Task { await model.toggleQuickCapture() }
-            } label: {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(model.running ? FlowColors.green : FlowColors.inkTertiary)
-                        .frame(width: 8, height: 8)
-                    Text(model.running ? "停止抓包" : "开始抓包")
-                        .font(.system(size: 12.5, weight: .semibold))
+            if model.running {
+                Button {
+                    Task { await model.toggleQuickCapture() }
+                } label: {
+                    captureLabel("停止抓包", tint: FlowColors.green, showsMenu: false)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(
-                    (model.running ? FlowColors.green.opacity(0.14) : FlowColors.blue.opacity(0.13)),
-                    in: Capsule()
-                )
-                .foregroundStyle(model.running ? FlowColors.green : FlowColors.blue)
+                .buttonStyle(.plain)
+                .help("停止抓包并还原系统代理（⌘R）")
+            } else {
+                // Not capturing yet: the first question is which device, the same choice as the empty list.
+                Menu {
+                    Button {
+                        Task { await model.quickStart() }
+                    } label: {
+                        Label("抓这台 Mac（⌘R）", systemImage: "desktopcomputer")
+                    }
+                    Button {
+                        model.navigate(.phone)
+                    } label: {
+                        Label("抓手机或平板", systemImage: "iphone.radiowaves.left.and.right")
+                    }
+                } label: {
+                    captureLabel("开始抓包", tint: FlowColors.blue, showsMenu: true)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("选择抓这台 Mac 还是手机、平板")
+                .accessibilityLabel("开始抓包，选择设备")
             }
-            .buttonStyle(.plain)
-            .help(model.running ? "停止抓包并还原系统代理（⌘R）" : "一键启动本地代理并接管 macOS 系统代理（⌘R）")
 
             Menu {
                 Text("监听地址：\(model.listenAddress)")
@@ -236,6 +247,26 @@ struct CaptureControl: View {
             .help("代理模式与端口选项")
             .accessibilityLabel("代理模式与端口选项")
         }
+    }
+
+    private func captureLabel(_ title: String, tint: Color, showsMenu: Bool) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(model.running ? FlowColors.green : FlowColors.inkTertiary)
+                .frame(width: 8, height: 8)
+            Text(title)
+                .font(.system(size: 12.5, weight: .semibold))
+            if showsMenu {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(tint.opacity(0.14), in: Capsule())
+        .foregroundStyle(tint)
+        .contentShape(Capsule())
     }
 }
 
@@ -363,11 +394,13 @@ struct SidebarView: View {
 
     @ViewBuilder
     private var phoneIndicator: some View {
-        let status = model.phoneStatus
-        if !status.activeProxyPhones.isEmpty {
+        switch model.phoneLink {
+        case .capturing:
             statusDot(FlowColors.green, label: "正在抓手机流量")
-        } else if status.liveViewerCount > 0 || !status.pairedAddresses.isEmpty {
-            statusDot(FlowColors.blue, label: "手机已配对")
+        case .appOnline:
+            statusDot(FlowColors.blue, label: "手机已连上")
+        default:
+            EmptyView()
         }
     }
 
@@ -656,53 +689,15 @@ struct FlowListView: View {
     @ViewBuilder
     private var emptyState: some View {
         if model.flows.isEmpty {
-            VStack(spacing: 20) {
-                VStack(spacing: 10) {
-                    Image("AppLogo")
-                        .resizable()
-                        .frame(width: 60, height: 60)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .shadow(color: Color.black.opacity(0.12), radius: 8, y: 3)
-
-                    Text(model.running ? "等待网络请求进入…" : "开始抓包")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(FlowColors.inkPrimary)
-
-                    Text(
-                        model.running
-                            ? (model.systemProxy
-                                ? "打开浏览器或任意桌面 App 发起访问，流量会实时出现在这里。"
-                                : "已监听 \(model.listenAddress)。开启「系统代理」抓本机，或让手机扫码连接。")
-                            : "一键启动代理并自动接管系统流量，停止或退出时自动还原。"
-                    )
-                    .font(.system(size: 13))
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(FlowColors.inkSecondary)
-                    .frame(maxWidth: 380)
-                }
-
-                if !model.running || !model.systemProxy {
-                    Button {
-                        Task { await model.quickStart() }
-                    } label: {
-                        Label(model.running ? "接管 macOS 系统代理" : "一键开始抓包", systemImage: "play.fill")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .padding(.horizontal, 14)
-                    }
-                    .controlSize(.large)
-                    .buttonStyle(.borderedProminent)
+            VStack(spacing: 22) {
+                if capturingMac || model.phoneLink.isLive {
+                    waitingForRequests
+                } else {
+                    deviceChooser
                 }
 
                 // Each card opens the sidebar page for that goal, so it leads to the same place the sidebar does.
                 HStack(spacing: 12) {
-                    emptyGuideCard(
-                        symbol: "iphone.radiowaves.left.and.right",
-                        color: FlowColors.teal,
-                        title: "抓手机 App",
-                        subtitle: "扫码连接 iPhone / Android"
-                    ) {
-                        model.navigate(.phone)
-                    }
                     if !Distribution.isAppStore {
                         emptyGuideCard(
                             symbol: "sparkles",
@@ -722,7 +717,7 @@ struct FlowListView: View {
                         model.navigate(.setup)
                     }
                 }
-                .frame(maxWidth: Distribution.isAppStore ? 440 : 640)
+                .frame(maxWidth: Distribution.isAppStore ? 270 : 540)
 
                 Button {
                     model.openSession()
@@ -746,6 +741,128 @@ struct FlowListView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(FlowColors.canvas)
         }
+    }
+
+    private var capturingMac: Bool { model.running && model.systemProxy }
+
+    /// Nothing is being captured: ask which device first, so nobody starts the wrong one.
+    private var deviceChooser: some View {
+        VStack(spacing: 18) {
+            VStack(spacing: 10) {
+                Image("AppLogo")
+                    .resizable()
+                    .frame(width: 60, height: 60)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: Color.black.opacity(0.12), radius: 8, y: 3)
+                Text("想抓哪台设备的流量？")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(FlowColors.inkPrimary)
+                Text("先选一个开始，之后随时可以再加上另一台。")
+                    .font(.system(size: 13))
+                    .foregroundStyle(FlowColors.inkSecondary)
+            }
+            HStack(alignment: .top, spacing: 14) {
+                deviceCard(
+                    symbol: "desktopcomputer",
+                    color: FlowColors.blue,
+                    title: "这台 Mac",
+                    subtitle: "浏览器和桌面 App 的请求",
+                    note: Distribution.isAppStore ? "按提示在系统设置里填一次代理" : "自动接管系统代理，停止或退出时还原"
+                ) {
+                    Task { await model.quickStart() }
+                }
+                deviceCard(
+                    symbol: "iphone.radiowaves.left.and.right",
+                    color: FlowColors.teal,
+                    title: "手机 / 平板",
+                    subtitle: "iPhone、iPad、Android 扫码连接",
+                    note: phoneCardNote
+                ) {
+                    model.navigate(.phone)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: 540)
+        }
+    }
+
+    private var phoneCardNote: String {
+        switch model.phoneLink {
+        case .waitingForScan, .remembered: return "已开启，等待手机连接"
+        default: return "打开后自动显示二维码"
+        }
+    }
+
+    /// A device is being captured but nothing has arrived yet.
+    private var waitingForRequests: some View {
+        let phoneLive = model.phoneLink.isLive
+        return VStack(spacing: 10) {
+            Image("AppLogo")
+                .resizable()
+                .frame(width: 60, height: 60)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shadow(color: Color.black.opacity(0.12), radius: 8, y: 3)
+            Text("等待网络请求进入…")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(FlowColors.inkPrimary)
+            Text(
+                capturingMac && phoneLive ? "这台 Mac 和手机的请求都会实时出现在这里。"
+                    : phoneLive ? "在手机上打开网页或 App，请求会实时出现在这里。"
+                    : "打开浏览器或任意桌面 App 发起访问，请求会实时出现在这里。"
+            )
+            .font(.system(size: 13))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(FlowColors.inkSecondary)
+            .frame(maxWidth: 380)
+            if !phoneLive {
+                Button("也要抓手机？连接手机") { model.navigate(.phone) }
+                    .buttonStyle(.link)
+            } else if !capturingMac {
+                Button("也要抓这台 Mac？") { Task { await model.quickStart() } }
+                    .buttonStyle(.link)
+            }
+        }
+    }
+
+    private func deviceCard(symbol: String, color: Color, title: String, subtitle: String, note: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                AppIconSquare(symbol: symbol, color: color, size: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(FlowColors.inkPrimary)
+                    Text(subtitle)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(FlowColors.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    Text(note)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(FlowColors.inkTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(color)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(FlowColors.surface, in: RoundedRectangle(cornerRadius: FlowRadius.card, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: FlowRadius.card, style: .continuous)
+                    .strokeBorder(color.opacity(0.35), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.05), radius: 4, y: 1)
+            .contentShape(RoundedRectangle(cornerRadius: FlowRadius.card, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 
     private func emptyGuideCard(symbol: String, color: Color, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
@@ -891,14 +1008,22 @@ struct StatusBar: View {
                     .foregroundStyle(FlowColors.blue)
             }
             if model.allowLAN {
-                let hasTraffic = !model.phoneStatus.activeProxyPhones.isEmpty
-                let hasApp = model.phoneStatus.liveViewerCount > 0 || !model.phoneStatus.pairedAddresses.isEmpty
+                let link = model.phoneLink
                 Button { model.navigate(.phone) } label: {
-                    Label(
-                        hasTraffic ? "手机抓包中" : hasApp ? "手机已配对" : "等待手机扫码",
-                        systemImage: hasTraffic ? "iphone.radiowaves.left.and.right" : "iphone"
-                    )
-                    .foregroundStyle(hasTraffic ? FlowColors.green : hasApp ? FlowColors.blue : FlowColors.teal)
+                    switch link {
+                    case .capturing:
+                        Label("手机抓包中", systemImage: "iphone.radiowaves.left.and.right")
+                            .foregroundStyle(FlowColors.green)
+                    case .appOnline:
+                        Label("手机已连上", systemImage: "iphone")
+                            .foregroundStyle(FlowColors.blue)
+                    case .notListening:
+                        Label("手机连不上（抓包未启动）", systemImage: "iphone.slash")
+                            .foregroundStyle(FlowColors.orange)
+                    default:
+                        Label("等待手机连接", systemImage: "iphone")
+                            .foregroundStyle(FlowColors.teal)
+                    }
                 }
                 .buttonStyle(.plain)
             }
