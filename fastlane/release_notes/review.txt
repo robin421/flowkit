@@ -1,0 +1,14 @@
+Flowkit is a free developer tool for inspecting the user's own HTTP(S) traffic (a local debugging proxy, similar to a network inspector). No account or login is required. The iPhone/iPad app is a companion viewer for the Mac app; version 1.1 of both is submitted at the same time under this app record.
+
+How to review on a Mac:
+1. Open Flowkit and click 「这台 Mac」 (This Mac) on the start page, or toolbar 「开始抓包」 → 「抓这台 Mac」.
+2. The App Store build is sandboxed and never changes system settings. A sheet shows the proxy address (127.0.0.1 and the port) with step-by-step instructions for System Settings → Network → Details → Proxies, and detects automatically when it is set (also in menu 抓包 → 「设置系统代理…」). Browse any site in Safari and requests appear in the list.
+3. Optional: 「证书与设置」 in the sidebar trusts the locally generated root certificate so HTTPS bodies are readable.
+4. Before quitting, turn the system proxy off again; the app reminds you if it is still on.
+
+How to review on iPhone/iPad:
+1. On the Mac, click 「连接手机」 in the sidebar. A pairing QR code appears by itself. Both devices must be on the same Wi-Fi.
+2. On the iPhone, tap 「扫描 Mac 二维码连接」 and scan it (the camera is used only for this). Requests captured by the Mac appear on the phone in real time.
+3. If a VPN is running on the iPhone, the app first asks to turn it off, because a VPN overrides the Wi-Fi proxy. The app itself does not provide or configure any VPN.
+
+All traffic stays on the user's local network. Nothing is sent to the developer or any third party.

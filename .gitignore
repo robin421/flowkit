@@ -8,3 +8,8 @@ DerivedData/
 Packages/FlowCore/.build/
 dist/
 *.dmg
+
+# fastlane
+fastlane/.env
+fastlane/report.xml
+fastlane/README.md

@@ -1,0 +1,147 @@
+# App Store releases of Flowkit for iPhone/iPad and Mac (one app record, com.uric.flowkit).
+# The API key comes from fastlane/.env, which is not committed: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH.
+
+PLATFORMS = { "IOS" => "iOS", "MAC_OS" => "macOS" }.freeze
+
+def asc_key
+  app_store_connect_api_key(
+    key_id: ENV.fetch("ASC_KEY_ID"),
+    issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+    key_filepath: File.expand_path(ENV.fetch("ASC_KEY_PATH"))
+  )
+end
+
+def asc_app
+  Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(**asc_key.slice(:key_id, :issuer_id, :key, :is_key_content_base64, :duration, :in_house))
+  Spaceship::ConnectAPI::App.find("com.uric.flowkit")
+end
+
+desc "Show versions, builds and review submissions in App Store Connect (read only)"
+lane :status do
+  app = asc_app
+  PLATFORMS.each do |platform, name|
+    app.get_app_store_versions(filter: { platform: platform }, includes: "build").each do |v|
+      UI.message("#{name} #{v.version_string}: #{v.app_store_state} · build #{v.build&.version || '-'} · release #{v.release_type}")
+      UI.message("  languages: #{v.get_app_store_version_localizations.map(&:locale).join(', ')}")
+    end
+    Spaceship::ConnectAPI::Build.all(app_id: app.id, platform: platform, sort: "-uploadedDate", limit: 5).each do |b|
+      UI.message("#{name} build #{b.version}: #{b.processing_state} · uploaded #{b.uploaded_date}")
+    end
+    app.get_review_submissions(filter: { platform: platform }).each do |s|
+      UI.message("#{name} review submission: #{s.state} · submitted #{s.submitted_date}")
+    end
+  end
+end
+
+def signing_args
+  "-allowProvisioningUpdates -authenticationKeyPath #{File.expand_path(ENV.fetch('ASC_KEY_PATH')).shellescape} " \
+    "-authenticationKeyID #{ENV.fetch('ASC_KEY_ID')} -authenticationKeyIssuerID #{ENV.fetch('ASC_ISSUER_ID')}"
+end
+
+# `reuse:true` exports the archive already in dist/fastlane instead of building again.
+def archive(scheme, destination, name, reuse: false)
+  build_app(
+    skip_build_archive: reuse,
+    project: "Flowkit.xcodeproj",
+    scheme: scheme,
+    configuration: "Release",
+    destination: destination,
+    output_directory: "dist/fastlane",
+    output_name: name,
+    archive_path: "dist/fastlane/#{name}.xcarchive",
+    export_method: "app-store",
+    export_options: { teamID: "CMM5C9RFHX", signingStyle: "automatic", uploadSymbols: true, manageAppVersionAndBuildNumber: false },
+    xcargs: signing_args # also used for the export step; xcodebuild rejects the key twice
+  )
+end
+
+desc "Archive and export the App Store package for iPhone and iPad"
+lane :build_ios do |options|
+  archive("FlowkitIOS", "generic/platform=iOS", "Flowkit-iOS", reuse: options[:reuse])
+end
+
+desc "Archive and export the Mac App Store package (sandboxed FlowkitMacStore target)"
+lane :build_mac do |options|
+  archive("FlowkitMacStore", "generic/platform=macOS", "Flowkit-Mac", reuse: options[:reuse])
+end
+
+desc "Upload the iPhone/iPad package and wait until App Store Connect has processed it"
+lane :upload_ios do
+  upload_to_testflight(api_key: asc_key, ipa: "dist/fastlane/Flowkit-iOS.ipa", app_platform: "ios", skip_submission: true)
+end
+
+desc "Upload the Mac package and wait until App Store Connect has processed it"
+lane :upload_mac do
+  upload_to_testflight(api_key: asc_key, pkg: "dist/fastlane/Flowkit-Mac.pkg", app_platform: "osx", skip_submission: true)
+end
+
+def note(file)
+  File.read(File.join(__dir__, "release_notes", file)).strip
+end
+
+# Creates or updates the version with its texts, screenshots (dist/store/<platform>/zh-Hans) and build,
+# without submitting. Description, price and territories stay as they are in App Store Connect.
+def prepare(platform, dir, options)
+  upload_to_app_store(
+    api_key: asc_key,
+    platform: platform,
+    app_version: options[:version],
+    build_number: options[:build].to_s,
+    skip_binary_upload: true,
+    screenshots_path: "dist/store/#{dir}",
+    overwrite_screenshots: !options[:text_only],
+    skip_screenshots: options[:text_only] == true,
+    release_notes: { "zh-Hans" => note("#{dir}.txt") },
+    app_review_information: { notes: note("review.txt") },
+    reject_if_possible: options[:withdraw] == true,
+    automatic_release: true,
+    submit_for_review: false,
+    precheck_include_in_app_purchases: false,
+    force: true
+  )
+end
+
+# Submits the prepared version; it goes on sale by itself once approved.
+def submit(platform, options)
+  upload_to_app_store(
+    api_key: asc_key,
+    platform: platform,
+    app_version: options[:version],
+    build_number: options[:build].to_s,
+    skip_binary_upload: true,
+    skip_screenshots: true,
+    skip_metadata: true,
+    automatic_release: true,
+    submit_for_review: true,
+    precheck_include_in_app_purchases: false,
+    force: true
+  )
+end
+
+desc "Prepare the iPhone/iPad version: fastlane prepare_ios version:1.1 build:3"
+lane(:prepare_ios) { |options| prepare("ios", "ios", options) }
+
+desc "Prepare the Mac version; withdraw:true first takes a version waiting for review out of the queue"
+lane(:prepare_mac) { |options| prepare("osx", "mac", options) }
+
+desc "Submit the prepared iPhone/iPad version for review: fastlane submit_ios version:1.1 build:3"
+lane(:submit_ios) { |options| submit("ios", options) }
+
+desc "Submit the prepared Mac version for review: fastlane submit_mac version:1.1 build:3"
+lane(:submit_mac) { |options| submit("osx", options) }
+
+desc "Print the store text, review notes and screenshot names of the newest versions (read only)"
+lane :listing do
+  app = asc_app
+  PLATFORMS.each do |platform, name|
+    v = app.get_app_store_versions(filter: { platform: platform }, includes: "build").first
+    UI.message("=== #{name} #{v.version_string} #{v.app_store_state} · build #{v.build&.version || "-"} · release #{v.release_type}")
+    v.get_app_store_version_localizations.each do |l|
+      UI.message("#{l.locale} promo: #{l.promotional_text}\nwhat's new: #{l.whats_new}\ndescription:\n#{l.description}")
+      l.get_app_screenshot_sets.each { |s| UI.message("#{s.screenshot_display_type}: #{(s.app_screenshots || []).map(&:file_name).join(', ')}") }
+    end
+    detail = v.fetch_app_store_review_detail
+    UI.message("review contact set: #{[detail&.contact_first_name, detail&.contact_email, detail&.contact_phone].all? { |x| x.to_s != '' }} · demo account: #{detail&.demo_account_required}")
+    UI.message("review notes:\n#{detail&.notes}")
+  end
+end
