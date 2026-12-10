@@ -32,6 +32,95 @@ struct IOSRootView: View {
         .onChange(of: scenePhase) { _, phase in
             model.handleScenePhase(phase)
         }
+        .sheet(item: $model.vpnPrompt) { prompt in
+            VPNPromptSheet(prompt: prompt)
+        }
+    }
+}
+
+// MARK: - Phone VPN prompt
+
+/// Asks to turn off the phone's own VPN before connecting. It closes and continues by itself when the VPN is off.
+struct VPNPromptSheet: View {
+    @EnvironmentObject private var model: IOSModel
+    @Environment(\.dismiss) private var dismiss
+    var prompt: VPNPrompt
+    @State private var checked = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    IOSAppIconSquare(symbol: "network.badge.shield.half.filled", color: IOSColors.orange, size: 56)
+                        .padding(.top, 8)
+                    VStack(spacing: 8) {
+                        Text("先关掉手机上的 VPN")
+                            .font(.title3.bold())
+                        Text("检测到 VPN（如 Quantumult X、小火箭）正在运行，它会让 Wi‑Fi 代理失效，Mac 收不到手机流量。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        step(1, "从屏幕右上角下滑打开控制中心，点亮着的 VPN 图标关掉它；也可以在 VPN App 里点断开。")
+                        step(2, "或者打开 设置 → VPN，把开关关掉。")
+                        step(3, prompt.step == nil ? "回到这里，会自动重新检测。" : "回到这里，会自动继续刚才的操作。")
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(IOSColors.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                    if checked {
+                        Label("还检测到 VPN 在运行，关掉后会自动继续。", systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(IOSColors.orange)
+                    }
+
+                    VStack(spacing: 10) {
+                        Button {
+                            checked = true
+                            model.refreshVPN()
+                        } label: {
+                            Text("我已关掉，重新检测")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.roundedRectangle(radius: 14))
+
+                        Button("我在用 Quantumult X 联动，继续") { model.continueWithVPN() }
+                            .font(.subheadline)
+                            .padding(.vertical, 6)
+                    }
+                }
+                .padding(20)
+            }
+            .background(IOSColors.canvas)
+            .navigationTitle("手机 VPN")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("取消") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func step(_ index: Int, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text("\(index)")
+                .font(.caption.bold())
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(IOSColors.blue, in: Circle())
+            Text(text)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -45,20 +134,50 @@ struct ConnectView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
+                    // First thing on the page: with a VPN on, nothing below can work.
+                    if model.showsVPNWarning {
+                        Button {
+                            model.showVPNHelp()
+                        } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: "network.badge.shield.half.filled")
+                                    .foregroundStyle(IOSColors.orange)
+                                    .padding(.top, 1)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("手机 VPN 正在运行，请先关掉")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                    Text("VPN（如 Quantumult X、小火箭）会让 Wi‑Fi 代理失效，Mac 收不到手机流量。")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 4)
+                                Text("怎么关")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(IOSColors.orange)
+                            }
+                            .multilineTextAlignment(.leading)
+                            .padding(14)
+                            .background(IOSColors.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     // Single Ultra-Clear Hero Action Card: Scan Mac QR Code
                     VStack(spacing: 16) {
                         IOSAppIconSquare(symbol: "qrcode.viewfinder", color: IOSColors.teal, size: 54)
                         VStack(spacing: 6) {
                             Text("扫一下，秒连 Mac 抓包")
                                 .font(.title3.bold())
-                            Text("在 Mac 版 Flowkit 顶栏点「手机」，对准二维码扫一下即可自动配对连接，不用手动抄密码。")
+                            Text("在 Mac 版 Flowkit 侧栏点「连接手机」，对准二维码扫一下即可自动配对连接，不用手动抄密码。")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
                         }
 
                         Button {
-                            model.scanning = true
+                            model.request(.scan)
                         } label: {
                             HStack(spacing: 8) {
                                 if model.pairing || model.connecting {
@@ -123,10 +242,10 @@ struct ConnectView: View {
                                 ForEach(Array(model.discovered.enumerated()), id: \.element.id) { idx, item in
                                     if idx > 0 { Divider().padding(.leading, 56) }
                                     Button {
-                                        model.use(item)
                                         if !model.password.isEmpty {
-                                            model.connect()
+                                            model.request(.useMac(item))
                                         } else {
+                                            model.use(item)
                                             withAnimation { showManualForm = true }
                                         }
                                     } label: {
@@ -201,7 +320,7 @@ struct ConnectView: View {
                                         .font(.subheadline)
                                 }
                                 Button {
-                                    model.connect()
+                                    model.request(.connect)
                                 } label: {
                                     Text("连接 Mac")
                                         .font(.subheadline.weight(.semibold))
@@ -451,7 +570,11 @@ private struct ProxyStatusStrip: View {
 
     var body: some View {
         Button {
-            model.showSetupSheet = true
+            if vpnBlocking {
+                model.showVPNHelp()
+            } else {
+                model.showSetupSheet = true
+            }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: statusSymbol)
@@ -491,8 +614,12 @@ private struct ProxyStatusStrip: View {
         .background(IOSColors.canvas)
     }
 
+    /// The phone's VPN is the reason nothing arrives; say so instead of pointing at the Wi‑Fi proxy.
+    private var vpnBlocking: Bool { model.showsVPNWarning && !model.proxyProbe.isReady && !model.reconnecting }
+
     private var statusSymbol: String {
         if model.reconnecting { return "arrow.triangle.2.circlepath" }
+        if vpnBlocking { return "exclamationmark.triangle.fill" }
         switch model.proxyProbe {
         case .ready: return "checkmark.circle.fill"
         case .blocked: return "exclamationmark.triangle.fill"
@@ -503,6 +630,7 @@ private struct ProxyStatusStrip: View {
 
     private var statusColor: Color {
         if model.reconnecting { return IOSColors.blue }
+        if vpnBlocking { return IOSColors.red }
         switch model.proxyProbe {
         case .ready: return IOSColors.green
         case .blocked: return IOSColors.red
@@ -513,6 +641,7 @@ private struct ProxyStatusStrip: View {
 
     private var statusTitle: String {
         if model.reconnecting { return "正在重连 Mac…" }
+        if vpnBlocking { return "手机 VPN 已打开，抓不到流量" }
         switch model.proxyProbe {
         case .ready(let vpnSummary):
             if let vpnSummary, vpnSummary.contains("VPN") || vpnSummary.contains("上游代理") {
@@ -526,6 +655,7 @@ private struct ProxyStatusStrip: View {
     }
 
     private var actionLabel: String {
+        if vpnBlocking { return "怎么关" }
         switch model.proxyProbe {
         case .ready: return "状态"
         case .blocked: return "去排查"
@@ -534,6 +664,7 @@ private struct ProxyStatusStrip: View {
     }
 
     private var actionColor: Color {
+        if vpnBlocking { return IOSColors.red }
         switch model.proxyProbe {
         case .ready: return IOSColors.green
         case .blocked: return IOSColors.red

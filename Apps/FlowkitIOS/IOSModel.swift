@@ -1,6 +1,7 @@
 import CFNetwork
 import FlowCore
 import Foundation
+import Network
 import SwiftUI
 import UIKit
 
@@ -25,6 +26,20 @@ struct RemoteQXBundleSummary: Identifiable, Equatable, Codable {
     var addResourceURL: String?
     var routingOnlyURL: String?
     var mobileImportURL: String
+}
+
+/// A step towards the Mac that waits while the phone's own VPN is on.
+enum ConnectStep: Equatable {
+    case scan
+    case connect
+    case useMac(DiscoveredMac)
+    case pair(host: String, port: Int, token: String)
+}
+
+/// The 先关掉手机 VPN prompt; `step` continues by itself once the VPN is off.
+struct VPNPrompt: Identifiable, Equatable {
+    let id = UUID()
+    var step: ConnectStep?
 }
 
 enum ProxyProbeState: Equatable {
@@ -87,6 +102,23 @@ final class IOSModel: ObservableObject {
     private var reconnectTask: Task<Void, Never>?
     private var isAppActive = true
 
+    /// Another VPN (Quantumult X, Shadowrocket…) runs on this phone. It takes over the Wi‑Fi proxy,
+    /// so the Mac would receive nothing.
+    @Published private(set) var otherVPNActive = false
+    @Published var vpnPrompt: VPNPrompt?
+    /// The user runs Quantumult X chained to Flowkit on purpose: stop asking until the app restarts.
+    private(set) var vpnAllowed = false
+    private let pathMonitor = NWPathMonitor()
+    private var vpnPollTask: Task<Void, Never>?
+    #if DEBUG
+    private let fakeVPN = ProcessInfo.processInfo.arguments.contains("-FlowkitFakeVPN")
+    #else
+    private let fakeVPN = false
+    #endif
+
+    /// Shown while a VPN would make the capture fail.
+    var showsVPNWarning: Bool { otherVPNActive && !vpnAllowed }
+
     init() {
         host = defaults.string(forKey: "host") ?? ""
         portText = defaults.string(forKey: "port") ?? "8899"
@@ -114,13 +146,23 @@ final class IOSModel: ObservableObject {
                 case "connect":
                     connected = false
                     status = "正在寻找局域网内的 Mac…"
+                case "vpn":
+                    connected = false
+                    status = "正在寻找局域网内的 Mac…"
+                    vpnPrompt = VPNPrompt(step: .scan)
                 default:
                     break
                 }
             }
             #endif
+            otherVPNActive = fakeVPN
             return
         }
+        otherVPNActive = fakeVPN || Self.detectOtherVPN()
+        pathMonitor.pathUpdateHandler = { [weak self] _ in
+            Task { @MainActor in self?.refreshVPN() }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "dev.flowkit.ios.path"))
         if !defaults.bool(forKey: "ios_onboarded") {
             showOnboarding = true
         }
@@ -233,6 +275,102 @@ final class IOSModel: ObservableObject {
         macName = found.name
     }
 
+    // MARK: - Phone VPN
+
+    /// Quantumult X, Shadowrocket, Surge and similar apps run a TUN with an IPv4 address; iOS's own `utun`
+    /// interfaces only have IPv6. System VPN profiles (IKEv2, L2TP) show up as scoped proxy entries instead.
+    static func detectOtherVPN() -> Bool {
+        if !NetworkInspector.activeTUNInterfaces().isEmpty { return true }
+        guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any],
+              let scoped = settings["__SCOPED__"] as? [String: Any] else { return false }
+        return scoped.keys.contains { key in
+            let name = key.lowercased()
+            return ["tap", "tun", "ppp", "ipsec"].contains { name.hasPrefix($0) }
+        }
+    }
+
+    /// Runs a step towards the Mac, or first asks the user to turn off the phone's VPN.
+    func request(_ step: ConnectStep) {
+        refreshVPN()
+        guard showsVPNWarning else {
+            perform(step)
+            return
+        }
+        // iOS cannot show a sheet while another one closes: let the scanner go first.
+        let scannerOpen = scanning
+        scanning = false
+        Task {
+            if scannerOpen { try? await Task.sleep(for: Self.sheetSwapDelay) }
+            vpnPrompt = VPNPrompt(step: step)
+            pollVPNWhilePrompting()
+        }
+    }
+
+    /// Opened from the banner or the status strip: explains how to turn the VPN off.
+    func showVPNHelp() {
+        vpnPrompt = VPNPrompt(step: nil)
+        pollVPNWhilePrompting()
+    }
+
+    private static let sheetSwapDelay: Duration = .milliseconds(600)
+
+    /// Continues the step the VPN prompt interrupted, once the prompt has closed.
+    private func continueAfterPrompt(_ step: ConnectStep?) {
+        guard let step else { return }
+        Task {
+            try? await Task.sleep(for: Self.sheetSwapDelay)
+            perform(step)
+        }
+    }
+
+    func refreshVPN() {
+        let active = fakeVPN || Self.detectOtherVPN()
+        let wasActive = otherVPNActive
+        if active != wasActive { otherVPNActive = active }
+        guard !active else { return }
+        if let prompt = vpnPrompt {
+            vpnPrompt = nil
+            continueAfterPrompt(prompt.step)
+        }
+        if wasActive && connected && !demoMode {
+            Task { await verifyProxyPath() }
+        }
+    }
+
+    /// The user chains Quantumult X to Flowkit and keeps it on.
+    func continueWithVPN() {
+        vpnAllowed = true
+        let step = vpnPrompt?.step
+        vpnPrompt = nil
+        continueAfterPrompt(step)
+    }
+
+    /// Path changes usually report a VPN going away; polling covers the cases where they do not.
+    private func pollVPNWhilePrompting() {
+        vpnPollTask?.cancel()
+        vpnPollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard let self, self.vpnPrompt != nil else { return }
+                self.refreshVPN()
+            }
+        }
+    }
+
+    private func perform(_ step: ConnectStep) {
+        switch step {
+        case .scan:
+            scanning = true
+        case .connect:
+            connect()
+        case .useMac(let mac):
+            use(mac)
+            connect()
+        case .pair(let host, let port, let token):
+            Task { await pairAndConnect(host: host, port: port, token: token) }
+        }
+    }
+
     // MARK: - QR & Deep Link Pairing
 
     func handleScannedCode(_ raw: String) {
@@ -264,16 +402,14 @@ final class IOSModel: ObservableObject {
         guard let targetHost = parsedHost, !targetHost.isEmpty,
               let targetPort = parsedPort, (1...65535).contains(targetPort),
               let token = query["token"], !token.isEmpty else {
-            connectError = "这不是有效的 Flowkit 配对二维码，请重新在 Mac 上打开「手机」扫码。"
+            connectError = "这不是有效的 Flowkit 配对二维码，请在 Mac 侧栏打开「连接手机」，扫上面的二维码。"
             return
         }
         host = targetHost
         portText = String(targetPort)
         password = token
         connectError = nil
-        Task {
-            await pairAndConnect(host: targetHost, port: targetPort, token: token)
-        }
+        request(.pair(host: targetHost, port: targetPort, token: token))
     }
 
     func pairAndConnect(host: String, port: Int, token: String) async {
@@ -316,7 +452,7 @@ final class IOSModel: ObservableObject {
                 return true
             }
             if code == 401 {
-                connectError = "配对密码已变更或失效，请在 Mac 上重新打开「手机」扫码。"
+                connectError = "配对密码已变更或失效，请在 Mac 侧栏重新打开「连接手机」扫码。"
                 status = "配对失败"
                 return false
             }
@@ -335,6 +471,7 @@ final class IOSModel: ObservableObject {
     func handleScenePhase(_ phase: ScenePhase) {
         isAppActive = (phase == .active)
         guard phase == .active, !demoMode else { return }
+        refreshVPN()
         if connected {
             if reconnecting || socket == nil {
                 reconnectTask?.cancel()
@@ -520,7 +657,10 @@ final class IOSModel: ObservableObject {
         // Neither path saw proxy traffic yet; inspect iOS system proxy settings to diagnose the exact cause.
         let sysProxy = currentSystemProxy()
         let proxyMatches = sysProxy?.host == expectedHost && sysProxy?.port == expectedPort
-        if !proxyMatches {
+        if showsVPNWarning {
+            // A running VPN replaces the Wi‑Fi proxy, so "proxy not set" would send people to the wrong place.
+            proxyProbe = .blocked("手机 VPN（如 Quantumult X）正在运行，Wi-Fi 代理被它接管，流量到不了 Mac。请从控制中心或 设置 → VPN 关掉它，回来会自动重新检测。")
+        } else if !proxyMatches {
             let desc = sysProxy.map { "\($0.host):\($0.port)" }
             proxyProbe = .proxyNotSet(currentProxy: desc)
         } else if let code {
@@ -717,7 +857,8 @@ final class ServiceBrowser: NSObject, NetServiceBrowserDelegate, NetServiceDeleg
     }
 
     func netServiceDidResolveAddress(_ sender: NetService) {
-        guard let host = sender.addresses?.compactMap(ipv4).first else { return }
+        // A Mac with a USB / Thunderbolt Bridge port also resolves to 169.254.x.x; prefer its Wi‑Fi address.
+        guard let host = LANAddress.preferredIPv4(from: sender.addresses?.compactMap(ipv4) ?? []) else { return }
         let found = DiscoveredMac(host: host, port: sender.port, name: sender.name)
         DispatchQueue.main.async {
             self.onFound?(found)

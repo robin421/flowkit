@@ -123,7 +123,7 @@ struct IOSOnboardingSheet: View {
                 .padding(.top, 12)
 
                 VStack(spacing: 0) {
-                    stepRow(1, color: IOSColors.blue, title: "在 Mac 顶栏点击「手机」", detail: "打开「允许手机连接」并启动抓包，Mac 屏幕会出现配对二维码。")
+                    stepRow(1, color: IOSColors.blue, title: "在 Mac 侧栏点「连接手机」", detail: "会自动开始抓包并显示配对二维码。")
                     Divider().padding(.leading, 52)
                     stepRow(2, color: IOSColors.teal, title: "在本 App 点「扫描 Mac 二维码连接」", detail: "扫一下立刻完成免密配对并连上 Mac，全程不用手抄密码。")
                     Divider().padding(.leading, 52)
