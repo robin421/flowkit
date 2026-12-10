@@ -1,0 +1,14 @@
+Flowkit is a sandboxed HTTP(S) debugging proxy for traffic the user chooses to route through it. No account or login is required.
+
+Why Flowkit needs com.apple.security.network.server
+
+Flowkit runs an HTTP proxy server inside the Mac app. The server listens on TCP port 8899 by default and accepts incoming connections initiated by the browser or by another app configured to use it. It starts on the loopback interface (127.0.0.1) by default. When the user opens 「连接手机」 (Connect Phone), Flowkit enables a LAN listener for authorized devices on the same network, shows a pairing QR code, and serves requests from the paired devices. The server entitlement enables those incoming connections. The separate client entitlement lets Flowkit open outgoing connections to the requested servers.
+
+How to verify on a Mac
+
+1. Open Flowkit and click 「这台 Mac」 (This Mac) on the start page, or choose 「开始抓包」 (Start Capture) in the toolbar and then 「抓这台 Mac」 (Capture This Mac).
+2. The app shows its HTTP proxy address and port. With the defaults, run `curl --noproxy "" --proxy http://127.0.0.1:8899 http://example.com/` in Terminal. The request appears in Flowkit's 「全部请求」 (All Requests) view. This method needs no system proxy changes or certificate installation.
+3. To test with Safari instead, follow the in-app steps to set the HTTP and HTTPS proxies in System Settings, then open a site. Turn those proxy settings off after testing. The app reminds you if the system proxy still points to it.
+4. Optionally, open 「连接手机」 (Connect Phone) and scan the QR code with the iPhone/iPad companion on the same Wi-Fi network. The Mac accepts the companion's connection so it can view captured requests.
+
+Captured traffic stays on the user's devices. Flowkit does not upload it to developer servers.

@@ -92,7 +92,7 @@ def prepare(platform, dir, options)
     overwrite_screenshots: !options[:text_only],
     skip_screenshots: options[:text_only] == true,
     release_notes: { "zh-Hans" => note("#{dir}.txt") },
-    app_review_information: { notes: note("review.txt") },
+    app_review_information: { notes: note(dir == "mac" ? "review-mac.txt" : "review.txt") },
     reject_if_possible: options[:withdraw] == true,
     automatic_release: true,
     submit_for_review: false,
@@ -123,6 +123,24 @@ lane(:prepare_ios) { |options| prepare("ios", "ios", options) }
 
 desc "Prepare the Mac version; withdraw:true first takes a version waiting for review out of the queue"
 lane(:prepare_mac) { |options| prepare("osx", "mac", options) }
+
+desc "Update only the App Review notes of an existing Mac version"
+lane :review_notes_mac do |options|
+  version_number = options[:version].to_s
+  UI.user_error!("Specify the Mac version with version:<number>") if version_number.empty?
+
+  version = asc_app.get_app_store_versions(filter: { platform: "MAC_OS", versionString: version_number }).first
+  UI.user_error!("Mac version #{version_number} was not found") unless version
+
+  detail = version.fetch_app_store_review_detail
+  UI.user_error!("Set up App Review Information for Mac #{version_number} first") unless detail
+
+  notes = note("review-mac.txt")
+  detail.update(attributes: { notes: notes }) unless detail.notes == notes
+  UI.user_error!("App Review notes did not match after saving") unless version.fetch_app_store_review_detail.notes == notes
+
+  UI.success("Verified App Review notes for Mac #{version_number}")
+end
 
 desc "Submit the prepared iPhone/iPad version for review: fastlane submit_ios version:1.1 build:3"
 lane(:submit_ios) { |options| submit("ios", options) }
