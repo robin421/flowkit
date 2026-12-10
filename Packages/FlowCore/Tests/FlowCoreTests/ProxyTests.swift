@@ -103,6 +103,55 @@ final class ProxyTests: XCTestCase {
 
         let page = try await send(proxyPort: proxy.port, request: "GET /flowkit/pair?token=secret HTTP/1.1\r\nHost: x\r\n\r\n")
         XCTAssertTrue(page.contains("intent://pair?token=secret&host="))
+        // Loopback had to prove the token here, but the Mac itself is never listed as a paired phone.
+        XCTAssertEqual(proxy.phoneStatus.pairedAddresses, [])
+    }
+
+    func testProxyPhoneExpiresAfterLastConnectionCloses() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let notifications = NotificationCounter()
+        let runtime = ProxyRuntime(
+            hub: SessionHub(),
+            breakpoints: BreakpointCenter(),
+            authority: try CertificateAuthority(directory: directory),
+            configuration: ProxyConfiguration(),
+            onPhoneStatusChange: { _ in notifications.bump() }
+        )
+        let phone = "192.168.18.241"
+        let start = Date()
+        let window = ProxyRuntime.proxyPhoneIdleWindow
+
+        runtime.proxyConnectionOpened(phone, now: start)
+        runtime.proxyConnectionOpened(phone, now: start)
+        XCTAssertEqual(runtime.phoneStatus(now: start).activeProxyPhones, [phone])
+        XCTAssertEqual(notifications.count, 1, "a second connection from an active phone is not news")
+
+        // An open connection keeps the phone active however long it lasts.
+        runtime.proxyConnectionClosed(phone, now: start)
+        runtime.sweepProxyPhones(now: start.addingTimeInterval(window * 3))
+        XCTAssertEqual(runtime.phoneStatus(now: start.addingTimeInterval(window * 3)).activeProxyPhones, [phone])
+
+        // The last one closes: still active inside the window, gone after it.
+        let closed = start.addingTimeInterval(window * 3)
+        runtime.proxyConnectionClosed(phone, now: closed)
+        XCTAssertEqual(runtime.phoneStatus(now: closed.addingTimeInterval(window - 1)).activeProxyPhones, [phone])
+        XCTAssertEqual(runtime.phoneStatus(now: closed.addingTimeInterval(window + 1)).activeProxyPhones, [])
+        runtime.sweepProxyPhones(now: closed.addingTimeInterval(window + 1))
+        XCTAssertEqual(notifications.count, 2, "the sweep tells the Mac the phone left")
+
+        // Traffic again: the phone comes back and the Mac hears of it.
+        runtime.noteProxyPhone(phone, now: closed.addingTimeInterval(window + 5))
+        XCTAssertEqual(runtime.phoneStatus(now: closed.addingTimeInterval(window + 5)).activeProxyPhones, [phone])
+        XCTAssertEqual(notifications.count, 3)
+    }
+
+    func testLoopbackPairingIsNotRecordedAsPhone() async throws {
+        let proxy = try await makeProxy(password: "secret")
+        defer { Task { await proxy.stop() } }
+        let right = try await send(proxyPort: proxy.port, request: "GET /flowkit/pair?token=secret HTTP/1.1\r\nHost: x\r\nAccept: application/json\r\n\r\n")
+        XCTAssertTrue(right.hasPrefix("HTTP/1.1 200"))
+        XCTAssertEqual(proxy.phoneStatus.pairedAddresses, [])
+        XCTAssertEqual(proxy.phoneStatus.liveViewerCount, 0)
     }
 
     func testReplayMarkerIsStripped() async throws {
@@ -744,5 +793,22 @@ extension ProxyTests {
         XCTAssertTrue(statusResp.contains("\"ok\":true"), statusResp)
         XCTAssertTrue(statusResp.contains("\"proxyActive\":true"), statusResp)
         XCTAssertTrue(statusResp.contains("共享电脑 TUN VPN (utun6)"), statusResp)
+    }
+}
+
+private final class NotificationCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func bump() {
+        lock.lock()
+        value += 1
+        lock.unlock()
     }
 }

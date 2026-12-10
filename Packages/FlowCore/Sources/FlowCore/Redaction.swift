@@ -130,7 +130,8 @@ public enum TrafficRedactor {
     }
 
     /// Redacts sensitive JSON fields or form parameters in a UTF-8 body string.
-    public static func redactBodyText(_ text: String, contentType: String) -> String {
+    /// `pretty: false` keeps JSON on one line, which costs an AI far fewer tokens.
+    public static func redactBodyText(_ text: String, contentType: String, pretty: Bool = true) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return text }
 
@@ -140,7 +141,10 @@ public enum TrafficRedactor {
                let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) {
                 let sanitized = redactJSONObject(object)
                 if JSONSerialization.isValidJSONObject(sanitized),
-                   let out = try? JSONSerialization.data(withJSONObject: sanitized, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
+                   let out = try? JSONSerialization.data(
+                       withJSONObject: sanitized,
+                       options: pretty ? [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes] : [.sortedKeys, .withoutEscapingSlashes]
+                   ),
                    let formatted = String(data: out, encoding: .utf8) {
                     return formatted
                 }
@@ -205,7 +209,14 @@ public enum TrafficRedactor {
         return "Cookie keys=[\(preview)\(suffix)] <REDACTED:len=\(raw.count)>"
     }
 
-    private static func isSensitiveKey(_ key: String) -> Bool {
+    /// A parameter value safe to show an AI: the value itself, or its length when the key looks secret.
+    public static func redactedValue(key: String, value: String, maxLength: Int = 40) -> String {
+        if isSensitiveKey(key) { return "<REDACTED:len=\(value.count)>" }
+        let safe = redactInlineSecrets(value)
+        return safe.count > maxLength ? String(safe.prefix(maxLength)) + "…" : safe
+    }
+
+    static func isSensitiveKey(_ key: String) -> Bool {
         let lower = key.lowercased()
         if exactSensitiveKeys.contains(lower) { return true }
         return containsSensitiveFragment(lower)

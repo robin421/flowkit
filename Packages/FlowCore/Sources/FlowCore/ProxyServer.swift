@@ -64,6 +64,7 @@ public final class ProxyServer: @unchecked Sendable {
     private let channel: Channel
     private let runtime: ProxyRuntime
     private let advertiser: BonjourAdvertiser?
+    private let phoneSweep: RepeatedTask
 
     public static func start(
         configuration: ProxyConfiguration,
@@ -101,6 +102,9 @@ public final class ProxyServer: @unchecked Sendable {
         if configuration.advertiseBonjour {
             advertiser.start(port: port)
         }
+        let phoneSweep = group.next().scheduleRepeatedTask(initialDelay: .seconds(5), delay: .seconds(5)) { _ in
+            runtime.sweepProxyPhones()
+        }
         return ProxyServer(
             port: port,
             hub: hub,
@@ -109,7 +113,8 @@ public final class ProxyServer: @unchecked Sendable {
             group: group,
             channel: bound,
             runtime: runtime,
-            advertiser: configuration.advertiseBonjour ? advertiser : nil
+            advertiser: configuration.advertiseBonjour ? advertiser : nil,
+            phoneSweep: phoneSweep
         )
     }
 
@@ -121,7 +126,8 @@ public final class ProxyServer: @unchecked Sendable {
         group: MultiThreadedEventLoopGroup,
         channel: Channel,
         runtime: ProxyRuntime,
-        advertiser: BonjourAdvertiser?
+        advertiser: BonjourAdvertiser?,
+        phoneSweep: RepeatedTask
     ) {
         self.port = port
         self.hub = hub
@@ -131,6 +137,7 @@ public final class ProxyServer: @unchecked Sendable {
         self.channel = channel
         self.runtime = runtime
         self.advertiser = advertiser
+        self.phoneSweep = phoneSweep
     }
 
     public func update(rules: [RewriteRule], bypassHosts: [String]) {
@@ -146,6 +153,7 @@ public final class ProxyServer: @unchecked Sendable {
     }
 
     public func stop() async {
+        phoneSweep.cancel()
         advertiser?.stop()
         try? await channel.close()
         try? await group.shutdownGracefully()
@@ -164,6 +172,17 @@ public final class ProxyServer: @unchecked Sendable {
     }
 }
 
+struct ProxyPhoneActivity: Sendable {
+    /// Proxy connections from this phone open now.
+    var open = 0
+    /// When a connection from this phone last opened or closed, or a probe arrived.
+    var lastSeen: Date
+
+    func isActive(at now: Date, window: TimeInterval) -> Bool {
+        open > 0 || now.timeIntervalSince(lastSeen) < window
+    }
+}
+
 final class ProxyRuntime: @unchecked Sendable {
     let hub: SessionHub
     let breakpoints: BreakpointCenter
@@ -177,8 +196,11 @@ final class ProxyRuntime: @unchecked Sendable {
     private let listenPort = OSAllocatedUnfairLock(initialState: 0)
     /// Phone addresses that proved the pairing token; their proxy requests skip Basic auth.
     private let paired: OSAllocatedUnfairLock<Set<String>>
-    /// Non-loopback phone addresses whose proxy traffic or probe actually reached Flowkit.
-    private let activeProxyPhones = OSAllocatedUnfairLock(initialState: Set<String>())
+    /// Non-loopback phone addresses whose proxy traffic or probe actually reached Flowkit. A phone stays
+    /// active while one of its proxy connections is open and for `proxyPhoneIdleWindow` after the last one,
+    /// so turning off the phone's Wi‑Fi proxy clears it instead of showing "capturing" until a restart.
+    private let proxyPhones = OSAllocatedUnfairLock(initialState: [String: ProxyPhoneActivity]())
+    static let proxyPhoneIdleWindow: TimeInterval = 60
     private let onPhoneStatusChange: (@Sendable (PhoneConnectionSnapshot) -> Void)?
 
     init(
@@ -241,15 +263,53 @@ final class ProxyRuntime: @unchecked Sendable {
         paired.withLock { $0.contains(address) }
     }
 
-    func noteProxyPhone(_ address: String) {
-        let inserted = activeProxyPhones.withLock { $0.insert(address).inserted }
-        if inserted { notifyPhoneStatus() }
+    /// A one-off sign of the phone that holds no connection open, such as the proxy probe.
+    func noteProxyPhone(_ address: String, now: Date = Date()) {
+        updateProxyPhone(address, now: now) { _ in }
     }
 
-    func phoneStatus() -> PhoneConnectionSnapshot {
+    func proxyConnectionOpened(_ address: String, now: Date = Date()) {
+        updateProxyPhone(address, now: now) { $0.open += 1 }
+    }
+
+    func proxyConnectionClosed(_ address: String, now: Date = Date()) {
+        proxyPhones.withLock { phones in
+            guard var activity = phones[address] else { return }
+            activity.open = max(0, activity.open - 1)
+            activity.lastSeen = now
+            phones[address] = activity
+        }
+    }
+
+    /// Forgets phones idle past the window. Runs every few seconds while the proxy listens.
+    func sweepProxyPhones(now: Date = Date()) {
+        let removed = proxyPhones.withLock { phones -> Bool in
+            let before = phones.count
+            phones = phones.filter { $0.value.isActive(at: now, window: Self.proxyPhoneIdleWindow) }
+            return phones.count != before
+        }
+        if removed { notifyPhoneStatus() }
+    }
+
+    private func updateProxyPhone(_ address: String, now: Date, _ change: (inout ProxyPhoneActivity) -> Void) {
+        let becameActive = proxyPhones.withLock { phones -> Bool in
+            var activity = phones[address] ?? ProxyPhoneActivity(lastSeen: now)
+            let wasActive = phones[address] != nil && activity.isActive(at: now, window: Self.proxyPhoneIdleWindow)
+            change(&activity)
+            activity.lastSeen = now
+            phones[address] = activity
+            return !wasActive
+        }
+        if becameActive { notifyPhoneStatus() }
+    }
+
+    func phoneStatus(now: Date = Date()) -> PhoneConnectionSnapshot {
         PhoneConnectionSnapshot(
-            pairedAddresses: paired.withLock { $0.sorted() },
-            activeProxyPhones: activeProxyPhones.withLock { $0.sorted() },
+            // The Mac itself is never a paired phone, even when loopback had to prove the token.
+            pairedAddresses: paired.withLock { $0.filter { !LANAddress.isLoopback($0) }.sorted() },
+            activeProxyPhones: proxyPhones.withLock { phones in
+                phones.filter { $0.value.isActive(at: now, window: Self.proxyPhoneIdleWindow) }.keys.sorted()
+            },
             liveViewerCount: hub.socketCount
         )
     }
@@ -684,6 +744,8 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
     private var tunnelConnection: NWConnection?
     private var tunnelFlowID: UUID?
     private var receiveTask: Task<Void, Never>?
+    /// The phone this connection was counted for as proxy traffic; released when it closes.
+    private var countedProxyPhone: String?
 
     init(runtime: ProxyRuntime) {
         self.runtime = runtime
@@ -730,6 +792,10 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
     }
 
     func channelInactive(context: ChannelHandlerContext) {
+        if let phone = countedProxyPhone {
+            countedProxyPhone = nil
+            runtime.proxyConnectionClosed(phone)
+        }
         receiveTask?.cancel()
         tunnelConnection?.cancel()
         runtime.hub.removeSocket(context.channel)
@@ -763,9 +829,7 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
                     return
                 }
             }
-            if !isLoopback(context.channel), let ip = normalizedRemoteIP(context.channel) {
-                runtime.noteProxyPhone(ip)
-            }
+            countProxyPhone(context)
             guard let forward = makeForward(request, raw: raw) else {
                 write(plain(400, "Flowkit 只接受代理请求，或 /flowkit/ 开头的本地地址。\n"), context: context)
                 context.close(promise: nil)
@@ -796,9 +860,7 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
             phase = .closed
             return
         }
-        if !isLoopback(context.channel), let ip = normalizedRemoteIP(context.channel) {
-            runtime.noteProxyPhone(ip)
-        }
+        countProxyPhone(context)
         let (host, port) = HTTPCodec.splitHostPort(request.uri, defaultPort: 443)
         if RuleEngine.bypassed(runtime.currentBypass(), host: host) {
             phase = .paused
@@ -1126,9 +1188,19 @@ final class SessionHandler: ChannelInboundHandler, @unchecked Sendable {
         }
     }
 
+    /// Counts this connection, once, as proxy traffic from a phone.
+    private func countProxyPhone(_ context: ChannelHandlerContext) {
+        guard countedProxyPhone == nil, !isLoopback(context.channel),
+              let ip = normalizedRemoteIP(context.channel) else { return }
+        countedProxyPhone = ip
+        runtime.proxyConnectionOpened(ip)
+    }
+
     private func pairRemote(_ context: ChannelHandlerContext) {
         guard !runtime.configuration.password.isEmpty,
               let address = normalizedRemoteIP(context.channel) else { return }
+        // Loopback is already trusted unless loopback auth is on; recording it would list the Mac as a phone.
+        if isLoopback(context.channel) && !runtime.configuration.requireLoopbackAuth { return }
         runtime.pair(address)
     }
 

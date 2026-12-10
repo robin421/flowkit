@@ -3,6 +3,22 @@ import Foundation
 public enum LANAddress {
     private static let ignoredPrefixes = ["utun", "awdl", "llw", "bridge", "ap", "p2p", "ipsec", "lo", "anpi"]
 
+    /// 169.254.x.x: a self-assigned address (USB, Thunderbolt Bridge, a port with no DHCP), not the Wi‑Fi LAN.
+    public static func isLinkLocal(_ ip: String) -> Bool {
+        ip.hasPrefix("169.254.")
+    }
+
+    public static func isLoopback(_ ip: String) -> Bool {
+        ip.hasPrefix("127.") || ip == "::1"
+    }
+
+    /// Picks the address a phone should use from a Bonjour resolution: the first routable IPv4,
+    /// or a link-local one only when nothing else was resolved.
+    public static func preferredIPv4(from addresses: [String]) -> String? {
+        let usable = addresses.filter { !$0.isEmpty && !isLoopback($0) }
+        return usable.first { !isLinkLocal($0) } ?? usable.first
+    }
+
     public static func primaryIPv4() -> String? {
         var pointer: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&pointer) == 0, let first = pointer else { return nil }
@@ -21,7 +37,7 @@ public enum LANAddress {
                 let length = socklen_t(address.pointee.sa_len)
                 if getnameinfo(address, length, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
                     let ip = String(cString: host)
-                    if !ip.hasPrefix("169.254.") {
+                    if !isLinkLocal(ip) {
                         if name == "en0" { return ip }
                         if fallback == nil { fallback = ip }
                     }

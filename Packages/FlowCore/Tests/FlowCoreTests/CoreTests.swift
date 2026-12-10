@@ -4,6 +4,17 @@ import zlib
 @testable import FlowCore
 
 final class CoreTests: XCTestCase {
+    func testPreferredIPv4SkipsLinkLocalAndLoopback() {
+        XCTAssertEqual(LANAddress.preferredIPv4(from: ["169.254.224.98", "192.168.18.5"]), "192.168.18.5")
+        XCTAssertEqual(LANAddress.preferredIPv4(from: ["127.0.0.1", "10.0.0.8", "169.254.1.1"]), "10.0.0.8")
+        // Only a link-local address resolved: still better than nothing.
+        XCTAssertEqual(LANAddress.preferredIPv4(from: ["169.254.224.98"]), "169.254.224.98")
+        XCTAssertNil(LANAddress.preferredIPv4(from: ["127.0.0.1"]))
+        XCTAssertNil(LANAddress.preferredIPv4(from: []))
+        XCTAssertTrue(LANAddress.isLoopback("::1"))
+        XCTAssertFalse(LANAddress.isLinkLocal("192.168.18.241"))
+    }
+
     func testGlobAndRuleOrder() {
         XCTAssertTrue(RuleEngine.glob("*.example.com", "api.example.com", caseInsensitive: true))
         XCTAssertFalse(RuleEngine.glob("*.example.com", "example.com", caseInsensitive: true))

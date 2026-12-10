@@ -27,6 +27,21 @@ public struct QXScriptNotification: Codable, Hashable, Sendable, Equatable {
     }
 }
 
+/// A `$task.fetch` call a script made in the sandbox. Nothing is sent; this records what would be.
+public struct QXFetchCall: Codable, Hashable, Sendable, Equatable {
+    public var url: String
+    public var method: String
+    public var headerNames: [String]
+    public var bodyLength: Int
+
+    public init(url: String, method: String, headerNames: [String], bodyLength: Int) {
+        self.url = url
+        self.method = method
+        self.headerNames = headerNames
+        self.bodyLength = bodyLength
+    }
+}
+
 public struct QXScriptRunResult: Codable, Hashable, Sendable, Equatable {
     public var ok: Bool
     public var error: String?
@@ -37,6 +52,8 @@ public struct QXScriptRunResult: Codable, Hashable, Sendable, Equatable {
     public var consoleLogs: [String]
     public var notifications: [QXScriptNotification]
     public var prefsWrites: [String: String]
+    /// `$task.fetch` calls, in order; nil when the script made none.
+    public var fetchCalls: [QXFetchCall]?
     public var durationMs: Double
 
     public init(
@@ -49,6 +66,7 @@ public struct QXScriptRunResult: Codable, Hashable, Sendable, Equatable {
         consoleLogs: [String] = [],
         notifications: [QXScriptNotification] = [],
         prefsWrites: [String: String] = [:],
+        fetchCalls: [QXFetchCall]? = nil,
         durationMs: Double = 0
     ) {
         self.ok = ok
@@ -60,12 +78,13 @@ public struct QXScriptRunResult: Codable, Hashable, Sendable, Equatable {
         self.consoleLogs = consoleLogs
         self.notifications = notifications
         self.prefsWrites = prefsWrites
+        self.fetchCalls = fetchCalls
         self.durationMs = durationMs
     }
 }
 
 /// Lightweight sandboxed Quantumult X JS runtime powered by Apple's built-in JavaScriptCore.
-/// Supports $request, $response, $prefs, $notify, console.log, and $done for safe local testing
+/// Supports $request, $response, $prefs, $notify, $task.fetch (recorded, never sent), console.log, and $done for safe local testing
 /// and live Flowkit trial execution before exporting to Quantumult X.
 public enum QXScriptEngine {
     /// Checks JavaScript syntax without executing side effects.
@@ -94,6 +113,8 @@ public enum QXScriptEngine {
         responseHeaders: [Header] = [],
         responseBody: String = "",
         initialPrefs: [String: String] = [:],
+        mockFetchStatus: Int = 200,
+        mockFetchBody: String = "{}",
         timeoutMs: Int = 500
     ) -> QXScriptRunResult {
         let started = Date()
@@ -113,6 +134,8 @@ public enum QXScriptEngine {
                 responseHeaders: responseHeaders,
                 responseBody: responseBody,
                 initialPrefs: initialPrefs,
+                mockFetchStatus: mockFetchStatus,
+                mockFetchBody: mockFetchBody,
                 started: started
             )
             semaphore.signal()
@@ -144,6 +167,8 @@ public enum QXScriptEngine {
         responseHeaders: [Header],
         responseBody: String,
         initialPrefs: [String: String],
+        mockFetchStatus: Int,
+        mockFetchBody: String,
         started: Date
     ) -> QXScriptRunResult {
         guard let vm = JSVirtualMachine(), let context = JSContext(virtualMachine: vm) else {
@@ -159,6 +184,7 @@ public enum QXScriptEngine {
         var modifiedBody: String?
         var modifiedHeaders: [Header]?
         var modifiedStatus: Int?
+        var fetchCalls: [QXFetchCall] = []
 
         context.exceptionHandler = { _, exception in
             jsError = exception?.toString() ?? "JS 运行异常"
@@ -225,6 +251,24 @@ public enum QXScriptEngine {
         }
         context.setObject(logBlock, forKeyedSubscript: "__fk_log" as NSString)
 
+        // $task.fetch: recorded, never sent. Answers with the mock response (by default the captured one).
+        let fetchBlock: @convention(block) (String) -> String = { optionsJSON in
+            let options = (try? JSONSerialization.jsonObject(with: Data(optionsJSON.utf8))) as? [String: Any] ?? [:]
+            let headers = options["headers"] as? [String: Any] ?? [:]
+            if fetchCalls.count < 20 {
+                fetchCalls.append(QXFetchCall(
+                    url: options["url"] as? String ?? "",
+                    method: (options["method"] as? String ?? "GET").uppercased(),
+                    headerNames: headers.keys.sorted(),
+                    bodyLength: (options["body"] as? String ?? "").count
+                ))
+            }
+            let response: [String: Any] = ["statusCode": mockFetchStatus, "headers": [String: String](), "body": mockFetchBody]
+            guard let data = try? JSONSerialization.data(withJSONObject: response) else { return "{}" }
+            return String(data: data, encoding: .utf8) ?? "{}"
+        }
+        context.setObject(fetchBlock, forKeyedSubscript: "__fk_fetch" as NSString)
+
         // $done
         let doneBlock: @convention(block) (JSValue) -> Void = { arg in
             doneCalled = true
@@ -271,6 +315,13 @@ public enum QXScriptEngine {
           error: function() { console.log.apply(console, arguments); }
         };
         var $environment = { "qx-version": "1.5.2" };
+        var $task = {
+          fetch: function(opts) {
+            opts = opts || {};
+            var req = { url: String(opts.url || ""), method: String(opts.method || "GET"), headers: opts.headers || {}, body: opts.body == null ? "" : String(opts.body) };
+            return Promise.resolve(JSON.parse(__fk_fetch(JSON.stringify(req))));
+          }
+        };
         """
         _ = context.evaluateScript(prelude)
         _ = context.evaluateScript(script)
@@ -287,6 +338,7 @@ public enum QXScriptEngine {
                 consoleLogs: consoleLogs,
                 notifications: notifications,
                 prefsWrites: prefsWrites,
+                fetchCalls: fetchCalls.isEmpty ? nil : fetchCalls,
                 durationMs: elapsed
             )
         }
@@ -300,6 +352,7 @@ public enum QXScriptEngine {
             consoleLogs: consoleLogs,
             notifications: notifications,
             prefsWrites: prefsWrites,
+            fetchCalls: fetchCalls.isEmpty ? nil : fetchCalls,
             durationMs: elapsed
         )
     }

@@ -49,6 +49,8 @@ public enum RecordingGoal: String, Codable, CaseIterable, Identifiable, Hashable
 public struct RecordingSession: Codable, Identifiable, Hashable, Sendable, Equatable {
     public var id: UUID
     public var name: String
+    /// The app the user recorded, when known; goes into the AI instruction.
+    public var appName: String?
     public var goal: RecordingGoal
     public var startedAt: Date
     public var endedAt: Date?
@@ -59,6 +61,7 @@ public struct RecordingSession: Codable, Identifiable, Hashable, Sendable, Equat
     public init(
         id: UUID = UUID(),
         name: String,
+        appName: String? = nil,
         goal: RecordingGoal = .general,
         startedAt: Date = Date(),
         endedAt: Date? = nil,
@@ -68,6 +71,7 @@ public struct RecordingSession: Codable, Identifiable, Hashable, Sendable, Equat
     ) {
         self.id = id
         self.name = name
+        self.appName = appName
         self.goal = goal
         self.startedAt = startedAt
         self.endedAt = endedAt
@@ -238,7 +242,7 @@ public enum TrafficAnalyzer {
         "beizi.biz", "sigmob", "kwai-ad", "kuaishouzt", "anythinktech", "toponad",
     ]
 
-    private static let adPathFragments: [String] = [
+    static let adPathFragments: [String] = [
         "/splash", "/openad", "/open_ad", "/ad/", "/ads/", "/advert", "/feedad",
         "/feed_ad", "/sdk/ad", "/get_ads", "/adinfo", "/ad_info", "/adconfig",
         "/launch_ad", "/startup_ad", "/banner_ad", "/interstitial", "/reward_ad",
@@ -435,11 +439,11 @@ public enum TrafficAnalyzer {
         return score
     }
 
-    private static func matchesAdHost(_ host: String) -> Bool {
+    static func matchesAdHost(_ host: String) -> Bool {
         adHostFragments.contains { host.contains($0) }
     }
 
-    private static func matchesTrackerHost(_ host: String) -> Bool {
+    static func matchesTrackerHost(_ host: String) -> Bool {
         trackerHostFragments.contains { host.contains($0) }
     }
 
