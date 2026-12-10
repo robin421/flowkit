@@ -36,6 +36,7 @@ import dev.flowkit.android.ui.FlowkitViewModel
 import dev.flowkit.android.ui.InspectorScreen
 import dev.flowkit.android.ui.NoSelection
 import dev.flowkit.android.ui.OnboardingDialog
+import dev.flowkit.android.ui.OtherVpnDialog
 import dev.flowkit.android.ui.ScanScreen
 import dev.flowkit.android.ui.SessionScreen
 
@@ -47,13 +48,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Offline sample data, no network: adb shell am start -n dev.flowkit.android/.MainActivity --ez demo true
         val demo = intent?.getBooleanExtra("demo", false) == true
+        // With demo: the connect page while another VPN is on (--ez fakeVpn true).
+        val fakeVpn = demo && intent?.getBooleanExtra("fakeVpn", false) == true
         val app = application
         val link = if (savedInstanceState == null) pairLink(intent) else null
         setContent {
             FlowkitTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val model: FlowkitViewModel = viewModel(
-                        factory = viewModelFactory { initializer { FlowkitViewModel(app as Application, demo) } },
+                        factory = viewModelFactory { initializer { FlowkitViewModel(app as Application, demo, fakeVpn) } },
                     )
                     LaunchedEffect(model) {
                         this@MainActivity.model = model
@@ -98,6 +101,7 @@ fun FlowkitApp(model: FlowkitViewModel) {
     if (model.showOnboarding) {
         OnboardingDialog(model)
     }
+    OtherVpnDialog(model)
     if (model.scanning) {
         ScanScreen(onLink = model::pair, onClose = { model.scanning = false })
         return

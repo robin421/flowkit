@@ -232,7 +232,7 @@ private fun PairMacPage() {
                 index = 1,
                 color = StatusColors.blue,
                 title = "Mac 端开启手机连接",
-                detail = "在 Mac 版 Flowkit 顶栏点击「手机」，开启「允许手机连接」并启动抓包。",
+                detail = "在 Mac 版 Flowkit 侧栏点「连接手机」，会自动开始抓包并显示二维码。",
             )
             InsetHairline()
             NumberedStepRow(

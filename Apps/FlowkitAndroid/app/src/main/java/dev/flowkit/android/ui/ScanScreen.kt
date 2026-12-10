@@ -58,7 +58,7 @@ fun ScanScreen(onLink: (PairLink) -> Unit, onClose: () -> Unit) {
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
-    var hint by remember { mutableStateOf("对准 Mac 上 Flowkit「手机」面板里的二维码") }
+    var hint by remember { mutableStateOf("对准 Mac 上 Flowkit「连接手机」页的二维码") }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) permission.launch(Manifest.permission.CAMERA) }
     BackHandler(onBack = onClose)

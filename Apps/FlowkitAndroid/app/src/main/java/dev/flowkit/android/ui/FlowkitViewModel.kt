@@ -21,9 +21,24 @@ import dev.flowkit.android.core.PairLink
 import dev.flowkit.android.net.DiscoveredMac
 import dev.flowkit.android.net.LiveSocket
 import dev.flowkit.android.net.MacApi
+import dev.flowkit.android.net.OtherVpnMonitor
 import dev.flowkit.android.net.ServiceBrowser
 
-class FlowkitViewModel(application: Application, val demoMode: Boolean) : AndroidViewModel(application) {
+/** A step that waits while another VPN is on. */
+sealed interface ConnectStep {
+    data object Scan : ConnectStep
+    data object Connect : ConnectStep
+    data class UseMac(val mac: DiscoveredMac) : ConnectStep
+    /** Start sending this phone's traffic to the Mac. */
+    data object Capture : ConnectStep
+}
+
+/** [fakeVpn] only works with [demoMode]: the connect page as it looks while another VPN is on. */
+class FlowkitViewModel(
+    application: Application,
+    val demoMode: Boolean,
+    fakeVpn: Boolean = false,
+) : AndroidViewModel(application) {
     var flows by mutableStateOf<List<Flow>>(emptyList())
         private set
     var selectedId by mutableStateOf<String?>(null)
@@ -55,6 +70,13 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
         private set
     /** Set when the UI should ask for VPN consent and start capture; the UI clears it. */
     var captureRequested by mutableStateOf(false)
+    private var otherVpn by mutableStateOf(demoMode && fakeVpn)
+    /** The user chose to let Flowkit replace the other VPN: stop asking until the app restarts. */
+    private var replaceVpn by mutableStateOf(false)
+    /** Another VPN is on and Flowkit's own capture is not: connecting now would cut it off or fail. */
+    val showsVpnWarning: Boolean get() = otherVpn && !replaceVpn && CaptureStatus.target == null
+    /** Shown as the 先关掉其他 VPN dialog; the step continues by itself once the VPN is off. */
+    var vpnPrompt by mutableStateOf<ConnectStep?>(null)
     /** null: not checked yet / checking. */
     var captureVerified by mutableStateOf<Boolean?>(null)
         private set
@@ -70,6 +92,7 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
     private val prefs = application.getSharedPreferences("flowkit", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private val browser = ServiceBrowser(application) { note(it) }
+    private val vpnMonitor = OtherVpnMonitor(application) { onOtherVpn(it) }
     private var socket: LiveSocket? = null
 
     val selected: Flow? by derivedStateOf { selectedId?.let { id -> flows.firstOrNull { it.id == id } } }
@@ -101,9 +124,10 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
         password = prefs.getString("password", "") ?: ""
         if (demoMode) {
             flows = DemoSession.flows()
-            connected = true
+            connected = !fakeVpn
             status = "演示数据"
         } else {
+            vpnMonitor.start()
             if (!prefs.getBoolean("onboarded", false)) {
                 showOnboarding = true
             }
@@ -119,6 +143,41 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
     fun finishOnboarding() {
         prefs.edit().putBoolean("onboarded", true).apply()
         showOnboarding = false
+    }
+
+    // Another VPN on this phone
+
+    /** Runs a step, or first asks the user to turn off the other VPN. */
+    fun request(step: ConnectStep) {
+        if (showsVpnWarning) vpnPrompt = step else perform(step)
+    }
+
+    /** Let Flowkit's local VPN replace the other one; Android disconnects it. */
+    fun replaceOtherVpn() {
+        replaceVpn = true
+        val step = vpnPrompt
+        vpnPrompt = null
+        step?.let(::perform)
+    }
+
+    private fun onOtherVpn(active: Boolean) {
+        otherVpn = active
+        if (active) return
+        val step = vpnPrompt ?: return
+        vpnPrompt = null
+        perform(step)
+    }
+
+    private fun perform(step: ConnectStep) {
+        when (step) {
+            ConnectStep.Scan -> scanning = true
+            ConnectStep.Connect -> connect()
+            is ConnectStep.UseMac -> {
+                use(step.mac)
+                connect()
+            }
+            ConnectStep.Capture -> captureRequested = true
+        }
     }
 
     val captureTarget: String? get() = CaptureStatus.target
@@ -142,7 +201,7 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
                     is MacApi.PairResult.Paired -> {
                         macName = result.name
                         connect()
-                        captureRequested = CaptureStatus.supported
+                        if (CaptureStatus.supported) request(ConnectStep.Capture)
                     }
                     MacApi.PairResult.Rejected -> {
                         status = "配对失败"
@@ -326,6 +385,7 @@ class FlowkitViewModel(application: Application, val demoMode: Boolean) : Androi
     }
 
     override fun onCleared() {
+        vpnMonitor.stop()
         browser.stop()
         socket?.close()
         socket = null

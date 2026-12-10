@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,6 +63,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -104,6 +106,11 @@ fun ConnectScreen(model: FlowkitViewModel) {
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                // First thing on the page, same as iOS: with another VPN on, nothing below can work.
+                if (model.showsVpnWarning) {
+                    item { OtherVpnBanner() }
+                }
+
                 // 2x2 Quantumult X Style Control Tiles
                 item { ControlTilesGrid(model, onExpandManual = { manualExpanded = true }) }
 
@@ -144,7 +151,7 @@ private fun ControlTilesGrid(model: FlowkitViewModel, onExpandManual: () -> Unit
                 title = "扫码配对 Mac",
                 subtitle = if (model.pairing) "正在配对…" else "自动设置系统代理",
                 active = true,
-                onClick = { model.scanning = true },
+                onClick = { model.request(ConnectStep.Scan) },
                 modifier = Modifier.weight(1f),
             )
             ControlTile(
@@ -155,8 +162,12 @@ private fun ControlTilesGrid(model: FlowkitViewModel, onExpandManual: () -> Unit
                 active = model.discovered.isNotEmpty(),
                 onClick = {
                     model.discovered.firstOrNull()?.let {
-                        model.use(it)
-                        if (model.password.isNotEmpty()) model.connect() else onExpandManual()
+                        if (model.password.isNotEmpty()) {
+                            model.request(ConnectStep.UseMac(it))
+                        } else {
+                            model.use(it)
+                            onExpandManual()
+                        }
                     }
                 },
                 modifier = Modifier.weight(1f),
@@ -183,6 +194,66 @@ private fun ControlTilesGrid(model: FlowkitViewModel, onExpandManual: () -> Unit
             )
         }
     }
+}
+
+/** Opens Android's VPN settings; the page updates by itself when the VPN goes off. */
+@Composable
+private fun OtherVpnBanner() {
+    val tint = StatusColors.orange
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(tint.copy(alpha = 0.12f))
+            .clickable { openVpnSettings(context) }
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Filled.Warning, null, Modifier.size(18.dp), tint = tint)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("手机 VPN 正在运行，请先关掉", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Flowkit 靠本地代理 VPN 抓包，Android 同时只能开一个 VPN。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text("去关掉", style = MaterialTheme.typography.labelLarge, color = tint)
+    }
+}
+
+internal fun openVpnSettings(context: Context) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) {
+        context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+/** Same question as the iOS VPN sheet, asked before scanning, connecting or starting capture. */
+@Composable
+fun OtherVpnDialog(model: FlowkitViewModel) {
+    if (model.vpnPrompt == null) return
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = { model.vpnPrompt = null },
+        icon = { Icon(Icons.Filled.Warning, null, tint = StatusColors.orange) },
+        title = { Text("先关掉手机上的 VPN") },
+        text = {
+            Text(
+                "检测到其他 VPN 正在运行。Flowkit 开启本地代理 VPN 时，系统会把它断开；" +
+                    "如果它设了「始终开启」，Flowkit 会启动失败。\n\n关掉后回到这里，会自动继续刚才的操作。",
+            )
+        },
+        confirmButton = { TextButton(onClick = { openVpnSettings(context) }) { Text("去关掉") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { model.vpnPrompt = null }) { Text("取消") }
+                TextButton(onClick = { model.replaceOtherVpn() }) { Text("继续（替换它）") }
+            }
+        },
+    )
 }
 
 @Composable
@@ -219,12 +290,12 @@ private fun ScanHeroCard(model: FlowkitViewModel) {
                 }
             }
             Text(
-                "在 Mac 版 Flowkit 顶栏点击「手机」，扫二维码即可自动连接并通过本地代理抓取手机流量，无需手改 Wi-Fi。",
+                "在 Mac 版 Flowkit 侧栏点「连接手机」，扫二维码即可自动连接并通过本地代理抓取手机流量，无需手改 Wi-Fi。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(
-                onClick = { model.scanning = true },
+                onClick = { model.request(ConnectStep.Scan) },
                 enabled = !model.pairing && !model.connecting,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().height(46.dp),
@@ -281,8 +352,12 @@ private fun DiscoveredRow(model: FlowkitViewModel, mac: DiscoveredMac, onNeedPas
         Modifier
             .fillMaxWidth()
             .clickable {
-                model.use(mac)
-                if (model.password.isNotEmpty()) model.connect() else onNeedPassword()
+                if (model.password.isNotEmpty()) {
+                    model.request(ConnectStep.UseMac(mac))
+                } else {
+                    model.use(mac)
+                    onNeedPassword()
+                }
             }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -369,7 +444,7 @@ private fun CollapsibleManualSection(
                         singleLine = true,
                         visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-                        keyboardActions = KeyboardActions(onGo = { model.connect() }),
+                        keyboardActions = KeyboardActions(onGo = { model.request(ConnectStep.Connect) }),
                         trailingIcon = {
                             IconButton(onClick = { reveal = !reveal }) {
                                 Icon(
@@ -381,7 +456,7 @@ private fun CollapsibleManualSection(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Button(
-                        onClick = { model.connect() },
+                        onClick = { model.request(ConnectStep.Connect) },
                         enabled = !model.connecting,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().height(46.dp),

@@ -196,7 +196,7 @@ private fun CaptureCard(model: FlowkitViewModel) {
                 if (target != null) {
                     TextButton(onClick = { model.stopCapture() }) { Text("停止") }
                 } else if (dev.flowkit.android.capture.CaptureStatus.supported) {
-                    TextButton(onClick = { model.captureRequested = true }) { Text("开始") }
+                    TextButton(onClick = { model.request(ConnectStep.Capture) }) { Text("开始") }
                 }
             }
             when {
