@@ -148,6 +148,31 @@ lane(:submit_ios) { |options| submit("ios", options) }
 desc "Submit the prepared Mac version for review: fastlane submit_mac version:1.1 build:3"
 lane(:submit_mac) { |options| submit("osx", options) }
 
+desc "Resubmit an existing Mac App Review submission after its item is ready for review"
+lane :resubmit_mac do |options|
+  version_number = options[:version].to_s
+  build_number = options[:build].to_s
+  submission_id = options[:submission_id].to_s
+  if [version_number, build_number, submission_id].any?(&:empty?)
+    UI.user_error!("Specify version:<number>, build:<number>, and submission_id:<id>")
+  end
+
+  app = asc_app
+  version = app.get_app_store_versions(filter: { platform: "MAC_OS", versionString: version_number }, includes: "build").first
+  UI.user_error!("Mac version #{version_number} does not have build #{build_number} selected") unless version&.build&.version == build_number
+
+  submission = app.get_review_submissions(filter: { platform: "MAC_OS" }).find { |entry| entry.id == submission_id }
+  UI.user_error!("The Mac submission is not in Unresolved Issues") unless submission&.state == "UNRESOLVED_ISSUES"
+
+  items = Spaceship::ConnectAPI::ReviewSubmissionItem.all(review_submission_id: submission.id, includes: "appStoreVersion")
+  unless items.size == 1 && items.first.app_store_version&.id == version.id && items.first.state == "READY_FOR_REVIEW"
+    UI.user_error!("The submission must contain only Mac #{version_number}, marked Ready for Review")
+  end
+
+  result = submission.submit_for_review
+  UI.success("Resubmitted Mac #{version_number} (#{build_number}): #{result.state}")
+end
+
 desc "Print the store text, review notes and screenshot names of the newest versions (read only)"
 lane :listing do
   app = asc_app
