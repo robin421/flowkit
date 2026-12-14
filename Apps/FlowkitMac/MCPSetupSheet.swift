@@ -252,7 +252,7 @@ struct MCPSetupSheet: View {
 
             let examples: [(title: String, icon: String, color: Color, prompt: String)] = [
                 ("去广告", "hand.raised.slash.fill", FlowColors.red, "用 flowkit 帮我开始录制，我去打开一下小红书触发开屏广告，之后帮我找出广告域名和接口，先开本地试跑让我手机验证，有效再导入 Quantumult X。"),
-                ("域名分流", "globe.asia.australia.fill", FlowColors.blue, "用 flowkit 看一下我刚抓到的所有域名，探测连通性后判断哪些走代理、哪些直连、哪些拦截，生成带大白话解释的 Quantumult X 分流规则。"),
+                ("域名分流", "globe.asia.australia.fill", FlowColors.blue, "用 flowkit 获取刚录制的分析要点，结合实测耗时与预判分类判断哪些域名走代理、哪些直连、哪些拦截（仅对归属不明的陌生域名补测连通性），生成带大白话解释的 Quantumult X 分流规则。"),
                 ("改响应 / 去弹窗", "wand.and.stars", FlowColors.purple, "用 flowkit 搜索刚才抓到的 JSON 接口，把里面的弹窗推广字段清空，先在本地沙盒自测并开启试跑，我刷新手机确认没问题再导出 Quantumult X 重写。"),
                 ("自动签到脚本", "calendar.badge.checkmark", FlowColors.green, "用 flowkit 找出刚才我点签到的那个请求，用脱敏方式分析所需请求头，帮我生成 Quantumult X 自动抓 Cookie 脚本 + 每天早 8 点定时签到任务并同步到 iCloud Scripts。"),
             ]

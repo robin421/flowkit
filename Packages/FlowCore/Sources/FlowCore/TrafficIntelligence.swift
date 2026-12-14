@@ -1,5 +1,7 @@
+import dnssd
 import Foundation
 import Network
+import os
 
 public enum RecordingGoal: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case adblock
@@ -102,6 +104,7 @@ public struct DomainSummary: Codable, Identifiable, Hashable, Sendable, Equatabl
     public var samplePaths: [String]
     public var errorSamples: [String]
     public var tags: [String]
+    public var suggestedPolicy: String?
 
     public init(
         host: String,
@@ -114,7 +117,8 @@ public struct DomainSummary: Codable, Identifiable, Hashable, Sendable, Equatabl
         statusCodes: [Int],
         samplePaths: [String],
         errorSamples: [String],
-        tags: [String]
+        tags: [String],
+        suggestedPolicy: String? = nil
     ) {
         self.host = host
         self.rootDomain = rootDomain
@@ -127,6 +131,7 @@ public struct DomainSummary: Codable, Identifiable, Hashable, Sendable, Equatabl
         self.samplePaths = samplePaths
         self.errorSamples = errorSamples
         self.tags = tags
+        self.suggestedPolicy = suggestedPolicy
     }
 }
 
@@ -368,7 +373,8 @@ public enum TrafficAnalyzer {
                 statusCodes: statusSet.sorted(),
                 samplePaths: pathSamples,
                 errorSamples: errorSamples,
-                tags: tags.sorted()
+                tags: tags.sorted(),
+                suggestedPolicy: inferSuggestedPolicy(tags: tags, errorCount: errorCount, requestCount: basis.count)
             ))
         }
 
@@ -439,6 +445,28 @@ public enum TrafficAnalyzer {
         return score
     }
 
+    public static func inferSuggestedPolicy(tags: Set<String>, errorCount: Int, requestCount: Int) -> String? {
+        if tags.contains("likelyAd") || tags.contains("likelyTracker") { return "reject" }
+        if tags.contains("likelyDirectCN") { return "direct" }
+        if tags.contains("likelyProxy") { return "proxy" }
+        if requestCount > 0 && errorCount == requestCount { return "proxy" }
+        return nil
+    }
+
+    public static func localClassificationHint(for host: String) -> String? {
+        let lower = host.lowercased()
+        if matchesAdHost(lower) || matchesTrackerHost(lower) {
+            return "本地特征库识别为广告/统计域名，通常建议拦截（reject）"
+        }
+        if matchesDirectCN(lower) {
+            return "本地特征库识别为国内常见服务，建议直连（direct）"
+        }
+        if matchesProxyHost(lower) {
+            return "本地特征库识别为海外常见服务，建议走代理（proxy）"
+        }
+        return nil
+    }
+
     static func matchesAdHost(_ host: String) -> Bool {
         adHostFragments.contains { host.contains($0) }
     }
@@ -457,19 +485,61 @@ public enum TrafficAnalyzer {
 }
 
 /// Probes domains concurrently for DNS resolution, Fake-IP (TUN VPN) detection, and TCP 443 latency.
+/// Uses non-blocking dnssd DNS resolution, direct-IP TCP probing (avoiding duplicate DNS), Fake-IP/sinkhole
+/// short-circuits, and an in-memory TTL cache so probing never starves Swift's cooperative thread pool.
 public enum DomainProbe {
+    private struct CachedEntry: Sendable {
+        let result: DomainProbeResult
+        let expiresAt: Date
+    }
+
+    private static let cache = OSAllocatedUnfairLock(initialState: [String: CachedEntry]())
+    private static let successCacheTTL: TimeInterval = 300
+    private static let failureCacheTTL: TimeInterval = 30
+    private static let maxCacheEntries = 512
+
+    public static func clearCache() {
+        cache.withLock { $0.removeAll() }
+    }
+
+    static func cleanDomain(_ raw: String) -> String? {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !s.isEmpty else { return nil }
+        if let schemeRange = s.range(of: "://") {
+            s = String(s[schemeRange.upperBound...])
+        }
+        if let slash = s.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) {
+            s = String(s[..<slash])
+        }
+        if s.hasPrefix("["), let close = s.firstIndex(of: "]") {
+            s = String(s[s.index(after: s.startIndex)..<close])
+        } else {
+            let colonCount = s.filter { $0 == ":" }.count
+            if colonCount == 1, let colon = s.firstIndex(of: ":") {
+                s = String(s[..<colon])
+            }
+        }
+        s = s.trimmingCharacters(in: CharacterSet(charactersIn: ". \t\r\n"))
+        return s.isEmpty ? nil : s
+    }
+
     public static func probeAll(_ domains: [String]) async -> [DomainProbeResult] {
-        let cleaned = Array(
-            NSOrderedSet(array: domains.map {
-                $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            }.filter { !$0.isEmpty })
-        ).compactMap { $0 as? String }.prefix(20)
+        var seen: Set<String> = []
+        var cleaned: [String] = []
+        cleaned.reserveCapacity(min(domains.count, 20))
+        for raw in domains {
+            guard let host = cleanDomain(raw), !seen.contains(host) else { continue }
+            seen.insert(host)
+            cleaned.append(host)
+            if cleaned.count >= 20 { break }
+        }
 
         return await withTaskGroup(of: DomainProbeResult.self) { group in
             for domain in cleaned {
                 group.addTask { await probeSingle(domain) }
             }
             var results: [DomainProbeResult] = []
+            results.reserveCapacity(cleaned.count)
             for await item in group {
                 results.append(item)
             }
@@ -479,58 +549,228 @@ public enum DomainProbe {
     }
 
     public static func probeSingle(_ domain: String) async -> DomainProbeResult {
-        let ips = resolveIPs(domain)
-        let isFakeOrPrivate = ips.contains { ip in
-            ip.hasPrefix("198.18.") || ip.hasPrefix("198.19.") || ip.hasPrefix("127.") || ip.hasPrefix("10.") || ip.hasPrefix("192.168.")
+        guard let cleaned = cleanDomain(domain) else {
+            return DomainProbeResult(
+                domain: domain,
+                resolvedIPs: [],
+                tcpReachable: false,
+                latencyMs: nil,
+                isFakeOrPrivateIP: false,
+                error: "无效域名",
+                hint: "无效域名"
+            )
         }
+
+        let now = Date()
+        if let cached = cachedResult(for: cleaned, now: now) {
+            return cached
+        }
+
+        let ips = await resolveIPsAsync(cleaned, timeoutSeconds: 0.8)
+        let localHint = TrafficAnalyzer.localClassificationHint(for: cleaned)
+        func withLocalHint(_ base: String) -> String {
+            if let localHint { return "\(base)；\(localHint)" }
+            return base
+        }
+
+        if ips.isEmpty {
+            let result = DomainProbeResult(
+                domain: cleaned,
+                resolvedIPs: [],
+                tcpReachable: false,
+                latencyMs: nil,
+                isFakeOrPrivateIP: false,
+                error: "DNS 解析失败或超时",
+                hint: withLocalHint("DNS 解析失败或超时，通常需要走代理（或域名已失效）")
+            )
+            storeCache(result, ttl: failureCacheTTL, now: Date())
+            return result
+        }
+
+        let isFakeIP = ips.contains { $0.hasPrefix("198.18.") || $0.hasPrefix("198.19.") }
+        let isSinkholeOrLoopback = ips.contains { $0 == "0.0.0.0" || $0.hasPrefix("127.") || $0 == "::1" || $0 == "::" }
+        let isPrivateLAN = ips.contains { isPrivateLANIP($0) }
+        let isFakeOrPrivate = isFakeIP || isSinkholeOrLoopback || isPrivateLAN
+
+        if isFakeIP {
+            let result = DomainProbeResult(
+                domain: cleaned,
+                resolvedIPs: ips,
+                tcpReachable: true,
+                latencyMs: nil,
+                isFakeOrPrivateIP: true,
+                error: nil,
+                hint: withLocalHint("解析到 Fake-IP (\(ips[0]))，当前已由本机 TUN VPN 接管解析")
+            )
+            storeCache(result, ttl: successCacheTTL, now: Date())
+            return result
+        }
+
+        let isExplicitLoopback = cleaned == "localhost" || cleaned == "127.0.0.1" || cleaned == "::1"
+        if isSinkholeOrLoopback && !isExplicitLoopback {
+            let result = DomainProbeResult(
+                domain: cleaned,
+                resolvedIPs: ips,
+                tcpReachable: false,
+                latencyMs: nil,
+                isFakeOrPrivateIP: true,
+                error: "DNS 解析到本地或拦截地址",
+                hint: withLocalHint("DNS 返回拦截地址 (\(ips[0]))，如非广告域名建议走代理")
+            )
+            storeCache(result, ttl: successCacheTTL, now: Date())
+            return result
+        }
+
         let started = Date()
-        let (ok, errorText) = await tcpProbe(host: domain, port: 443, timeoutSeconds: 2.5)
-        let latency = ok ? Int((Date().timeIntervalSince(started) * 1000).rounded()) : nil
+        let (ok, errorText) = await tcpProbe(host: ips[0], port: 443, timeoutSeconds: 1.0)
+        let latency = ok ? max(1, Int((Date().timeIntervalSince(started) * 1000).rounded())) : nil
 
-        let hint: String
+        let tunActive = !NetworkInspector.activeTUNInterfaces().isEmpty
+        let baseHint: String
         if !ok {
-            hint = "443 端口连接失败或超时，通常需要走代理（或该域名已失效）"
+            baseHint = "443 端口连接失败或超时，通常需要走代理（或该域名已失效）"
         } else if isFakeOrPrivate {
-            hint = "解析到 Fake-IP (198.18/19.x.x)，当前已由本机 TUN VPN 接管解析"
+            baseHint = "解析到局域网/本地地址 (\(ips[0]))"
+        } else if let latency, tunActive && latency <= 5 {
+            baseHint = "TCP 握手极快 (\(latency)ms)，疑似已由本机 TUN VPN 本地接管，请按域名归属判断直连或代理"
         } else if let latency, latency > 350 {
-            hint = "延迟较高 (\(latency)ms)，疑似海外服务，建议按需走代理"
+            baseHint = "延迟较高 (\(latency)ms)，疑似海外服务，建议按需走代理"
         } else if let latency {
-            hint = "直连响应快 (\(latency)ms)，大概率为国内/就近节点可直连"
+            baseHint = "直连响应快 (\(latency)ms)，大概率为国内/就近节点可直连"
         } else {
-            hint = "可连通"
+            baseHint = "可连通"
         }
 
-        return DomainProbeResult(
-            domain: domain,
+        let result = DomainProbeResult(
+            domain: cleaned,
             resolvedIPs: ips,
             tcpReachable: ok,
             latencyMs: latency,
             isFakeOrPrivateIP: isFakeOrPrivate,
             error: errorText,
-            hint: hint
+            hint: withLocalHint(baseHint)
         )
+        storeCache(result, ttl: ok ? successCacheTTL : failureCacheTTL, now: Date())
+        return result
     }
 
-    private static func resolveIPs(_ host: String) -> [String] {
-        var hints = addrinfo()
-        hints.ai_socktype = SOCK_STREAM
-        hints.ai_family = AF_UNSPEC
-        var result: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(host, nil, &hints, &result) == 0, let first = result else {
-            return []
+    private static func cachedResult(for domain: String, now: Date) -> DomainProbeResult? {
+        cache.withLock { store in
+            guard let entry = store[domain] else { return nil }
+            if entry.expiresAt > now { return entry.result }
+            store.removeValue(forKey: domain)
+            return nil
         }
-        defer { freeaddrinfo(result) }
-        var ips: [String] = []
-        var cursor: UnsafeMutablePointer<addrinfo>? = first
-        while let current = cursor {
-            var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            if getnameinfo(current.pointee.ai_addr, current.pointee.ai_addrlen, &buffer, socklen_t(buffer.count), nil, 0, NI_NUMERICHOST) == 0 {
-                let ip = String(cString: buffer)
-                if !ips.contains(ip) { ips.append(ip) }
+    }
+
+    private static func storeCache(_ result: DomainProbeResult, ttl: TimeInterval, now: Date) {
+        cache.withLock { store in
+            if store.count >= maxCacheEntries {
+                store = store.filter { $0.value.expiresAt > now }
+                if store.count >= maxCacheEntries {
+                    store.removeAll(keepingCapacity: true)
+                }
             }
-            cursor = current.pointee.ai_next
+            store[result.domain] = CachedEntry(result: result, expiresAt: now.addingTimeInterval(ttl))
         }
-        return Array(ips.prefix(4))
+    }
+
+    private static func isPrivateLANIP(_ ip: String) -> Bool {
+        if ip.hasPrefix("10.") || ip.hasPrefix("192.168.") { return true }
+        if ip.hasPrefix("172.") {
+            let parts = ip.split(separator: ".")
+            if parts.count >= 2, let second = Int(parts[1]), (16...31).contains(second) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private final class DNSQueryState: @unchecked Sendable {
+        var sdRef: DNSServiceRef?
+        var ips: [String] = []
+        var finished = false
+        var retainedSelf: Unmanaged<DNSQueryState>?
+        let continuation: CheckedContinuation<[String], Never>
+
+        init(continuation: CheckedContinuation<[String], Never>) {
+            self.continuation = continuation
+        }
+
+        /// Must only be called on the query's serial DispatchQueue.
+        func finish() {
+            guard !finished else { return }
+            finished = true
+            if let ref = sdRef {
+                DNSServiceRefDeallocate(ref)
+                sdRef = nil
+            }
+            let result = Array(ips.prefix(4))
+            let token = retainedSelf
+            retainedSelf = nil
+            continuation.resume(returning: result)
+            token?.release()
+        }
+    }
+
+    private static func resolveIPsAsync(_ host: String, timeoutSeconds: Double = 0.8) async -> [String] {
+        var v4 = in_addr()
+        if inet_pton(AF_INET, host, &v4) == 1 { return [host] }
+        var v6 = in6_addr()
+        if inet_pton(AF_INET6, host, &v6) == 1 { return [host] }
+
+        let queue = DispatchQueue(label: "dev.flowkit.dns.\(UUID().uuidString)")
+        return await withCheckedContinuation { continuation in
+            let state = DNSQueryState(continuation: continuation)
+            let retained = Unmanaged.passRetained(state)
+            state.retainedSelf = retained
+
+            let callback: DNSServiceGetAddrInfoReply = { _, flags, _, errorCode, _, address, _, context in
+                guard let context else { return }
+                let state = Unmanaged<DNSQueryState>.fromOpaque(context).takeUnretainedValue()
+                guard !state.finished else { return }
+                if errorCode == kDNSServiceErr_NoError, let address {
+                    var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                    if getnameinfo(address, socklen_t(address.pointee.sa_len), &buffer, socklen_t(buffer.count), nil, 0, NI_NUMERICHOST) == 0 {
+                        let ip = String(cString: buffer)
+                        if !ip.isEmpty && !state.ips.contains(ip) {
+                            state.ips.append(ip)
+                        }
+                    }
+                    if (flags & DNSServiceFlags(kDNSServiceFlagsMoreComing)) == 0 {
+                        state.finish()
+                    }
+                } else {
+                    state.finish()
+                }
+            }
+
+            var sdRef: DNSServiceRef?
+            let err = DNSServiceGetAddrInfo(
+                &sdRef,
+                0,
+                0,
+                DNSServiceProtocol(kDNSServiceProtocol_IPv4),
+                host,
+                callback,
+                retained.toOpaque()
+            )
+            guard err == kDNSServiceErr_NoError, let sdRef else {
+                queue.async { state.finish() }
+                return
+            }
+
+            state.sdRef = sdRef
+            let scheduleErr = DNSServiceSetDispatchQueue(sdRef, queue)
+            guard scheduleErr == kDNSServiceErr_NoError else {
+                queue.async { state.finish() }
+                return
+            }
+
+            queue.asyncAfter(deadline: .now() + timeoutSeconds) { [weak state] in
+                state?.finish()
+            }
+        }
     }
 
     private static func tcpProbe(host: String, port: UInt16, timeoutSeconds: Double) async -> (Bool, String?) {

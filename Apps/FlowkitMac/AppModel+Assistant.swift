@@ -81,6 +81,19 @@ extension AppModel {
                 activeRecording = current
             }
         }
+
+        // Cached preview of recent domains for the empty assistant welcome card (avoids recomputing inside SwiftUI body)
+        if flows.isEmpty {
+            if !recentAssistantDomains.isEmpty {
+                recentAssistantDomains = []
+            }
+        } else if selectedBundle == nil {
+            let sample = Array(flows.prefix(400))
+            let top = TrafficAnalyzer.summarizeDomains(flows: sample, limit: 8)
+            if top != recentAssistantDomains {
+                recentAssistantDomains = top
+            }
+        }
     }
 
     // MARK: - Task Recordings

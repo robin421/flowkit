@@ -168,20 +168,26 @@ public enum TrafficRedactor {
         return redactInlineSecrets(text)
     }
 
+    private static let jwtInlineRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"#
+    )
+
+    private static let hardcodedSecretRegexes: [(label: String, regex: NSRegularExpression)] = [
+        ("疑似硬编码 Bearer Token", #"(?i)bearer\s+[a-z0-9\-_\.=]{24,}"#),
+        ("疑似硬编码 JWT Token", #"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"#),
+        ("疑似硬编码明文 Cookie", #"(?i)['\"]cookie['\"]\s*:\s*['\"][^'\"\n]{24,}['\"]"#),
+        ("疑似硬编码明文 Authorization", #"(?i)['\"]authorization['\"]\s*:\s*['\"][^'\"\n]{20,}['\"]"#),
+    ].compactMap { label, pattern in
+        (try? NSRegularExpression(pattern: pattern)).map { (label, $0) }
+    }
+
     /// Scans generated Quantumult X JS scripts for hardcoded credentials before saving/exporting.
     /// Returns human-readable warnings/issues; empty means clean.
     public static func scanScriptForHardcodedSecrets(_ script: String) -> [String] {
         var issues: [String] = []
-        let patterns: [(label: String, regex: String)] = [
-            ("疑似硬编码 Bearer Token", #"(?i)bearer\s+[a-z0-9\-_\.=]{24,}"#),
-            ("疑似硬编码 JWT Token", #"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"#),
-            ("疑似硬编码明文 Cookie", #"(?i)['\"]cookie['\"]\s*:\s*['\"][^'\"\n]{24,}['\"]"#),
-            ("疑似硬编码明文 Authorization", #"(?i)['\"]authorization['\"]\s*:\s*['\"][^'\"\n]{20,}['\"]"#),
-        ]
-        for item in patterns {
-            guard let expr = try? NSRegularExpression(pattern: item.regex) else { continue }
-            let range = NSRange(script.startIndex..., in: script)
-            let matches = expr.matches(in: script, range: range)
+        let range = NSRange(script.startIndex..., in: script)
+        for item in hardcodedSecretRegexes {
+            let matches = item.regex.matches(in: script, range: range)
             for match in matches {
                 guard let swiftRange = Range(match.range, in: script) else { continue }
                 let snippet = String(script[swiftRange])
@@ -257,12 +263,8 @@ public enum TrafficRedactor {
     }
 
     private static func redactInlineSecrets(_ text: String) -> String {
-        var result = text
-        // JWT tokens inline
-        if let jwtRegex = try? NSRegularExpression(pattern: #"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"#) {
-            let range = NSRange(result.startIndex..., in: result)
-            result = jwtRegex.stringByReplacingMatches(in: result, range: range, withTemplate: "<REDACTED:JWT>")
-        }
-        return result
+        guard text.contains("eyJ"), let jwtRegex = jwtInlineRegex else { return text }
+        let range = NSRange(text.startIndex..., in: text)
+        return jwtRegex.stringByReplacingMatches(in: text, range: range, withTemplate: "<REDACTED:JWT>")
     }
 }

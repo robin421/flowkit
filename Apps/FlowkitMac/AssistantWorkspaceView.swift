@@ -462,8 +462,7 @@ struct AssistantWorkspaceView: View {
                 }
 
                 // Quick overview of recent captured domains even before AI creates a bundle
-                if !model.flows.isEmpty {
-                    let recentDomains = TrafficAnalyzer.summarizeDomains(flows: model.flows, limit: 8)
+                if !model.recentAssistantDomains.isEmpty {
                     InsetGroupedCard(padding: 16) {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
@@ -477,7 +476,7 @@ struct AssistantWorkspaceView: View {
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                             }
-                            ForEach(recentDomains) { item in
+                            ForEach(model.recentAssistantDomains) { item in
                                 HStack(spacing: 8) {
                                     Text(item.host)
                                         .font(.system(size: 12, design: .monospaced))

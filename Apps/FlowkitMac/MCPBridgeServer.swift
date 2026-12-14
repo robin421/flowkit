@@ -120,15 +120,36 @@ final class MCPBridgeServer: @unchecked Sendable {
             return (200, Self.okJSON(status))
 
         case "/api/flowkit_stop_recording":
-            let brief = await MainActor.run { () -> RecordingBrief in
-                _ = model.stopRecording()
-                return model.recordingBrief(for: nil)
+            let snapshot: (flows: [Flow], target: RecordingSession?, stoppedActive: Bool) = await MainActor.run {
+                if var current = model.activeRecording {
+                    current.endedAt = Date()
+                    model.activeRecording = nil
+                    return (model.flows, current, true)
+                }
+                return (model.flows, model.recordings.first, false)
+            }
+            let brief = TrafficAnalyzer.buildBrief(flows: snapshot.flows, recording: snapshot.target)
+            if var finished = snapshot.target, snapshot.stoppedActive {
+                finished.flowCount = brief.totalFlows
+                finished.domainCount = brief.uniqueDomains
+                finished.suspiciousAdCount = brief.adDomains.count
+                let finishedCopy = finished
+                await MainActor.run {
+                    model.recordings.insert(finishedCopy, at: 0)
+                    if model.recordings.count > 20 {
+                        model.recordings = Array(model.recordings.prefix(20))
+                    }
+                    model.statusMessage = "录制「\(finishedCopy.name)」已完成：\(finishedCopy.domainCount) 个域名，\(finishedCopy.flowCount) 条请求"
+                }
             }
             return (200, Self.okEncodable(brief))
 
         case "/api/flowkit_get_recording_brief":
             let recordingID = args["recording_id"] as? String
-            let brief = await MainActor.run { model.recordingBrief(for: recordingID) }
+            let snapshot: (flows: [Flow], rec: RecordingSession?) = await MainActor.run {
+                (model.flows, model.recording(for: recordingID))
+            }
+            let brief = TrafficAnalyzer.buildBrief(flows: snapshot.flows, recording: snapshot.rec)
             return (200, Self.okEncodable(brief))
 
         case "/api/flowkit_list_domains":
@@ -138,28 +159,27 @@ final class MCPBridgeServer: @unchecked Sendable {
             let onlyErrors = (args["only_errors"] as? Bool) ?? false
             let limit = max(1, min(200, (args["limit"] as? Int) ?? 30))
 
-            let domains: [DomainSummary] = await MainActor.run {
-                let rec = model.recording(for: recordingID)
-                let scoped: [Flow]
-                if let rec {
-                    scoped = model.flows.filter { rec.contains($0) && $0.method != "CONNECT" }
-                } else {
-                    scoped = model.flows.filter { $0.method != "CONNECT" }
-                }
-                var list = TrafficAnalyzer.summarizeDomains(
-                    flows: scoped,
-                    limit: 200,
-                    excludeAdsAndTrackers: excludeAds && !onlyAds
-                )
-                if onlyAds {
-                    list = list.filter { $0.tags.contains("likelyAd") || $0.tags.contains("likelyTracker") }
-                }
-                if onlyErrors {
-                    list = list.filter { $0.errorCount > 0 }
-                }
-                return Array(list.prefix(limit))
+            let snapshot: (flows: [Flow], rec: RecordingSession?) = await MainActor.run {
+                (model.flows, model.recording(for: recordingID))
             }
-            return (200, Self.okEncodable(domains))
+            let scoped: [Flow]
+            if let rec = snapshot.rec {
+                scoped = snapshot.flows.filter { rec.contains($0) && $0.method != "CONNECT" }
+            } else {
+                scoped = snapshot.flows.filter { $0.method != "CONNECT" }
+            }
+            var list = TrafficAnalyzer.summarizeDomains(
+                flows: scoped,
+                limit: 200,
+                excludeAdsAndTrackers: excludeAds && !onlyAds
+            )
+            if onlyAds {
+                list = list.filter { $0.tags.contains("likelyAd") || $0.tags.contains("likelyTracker") }
+            }
+            if onlyErrors {
+                list = list.filter { $0.errorCount > 0 }
+            }
+            return (200, Self.okEncodable(Array(list.prefix(limit))))
 
         case "/api/flowkit_probe_domains":
             let domains = (args["domains"] as? [String]) ?? []
@@ -180,29 +200,30 @@ final class MCPBridgeServer: @unchecked Sendable {
             let onlyJSON = (args["only_json"] as? Bool) ?? false
             let limit = max(1, min(100, (args["limit"] as? Int) ?? 20))
 
-            let headlines: [FlowHeadline] = await MainActor.run {
-                let rec = recordingID != nil ? model.recording(for: recordingID) : nil
-                let matches = model.flows.filter { flow in
-                    if flow.method == "CONNECT" { return false }
-                    if let rec, !rec.contains(flow) { return false }
-                    if !hostNeedle.isEmpty && !flow.host.lowercased().contains(hostNeedle) { return false }
-                    if !pathNeedle.isEmpty && !flow.path.lowercased().contains(pathNeedle) { return false }
-                    if !methodFilter.isEmpty && flow.method.uppercased() != methodFilter { return false }
-                    if !ctFilter.isEmpty && !flow.contentType.lowercased().contains(ctFilter) { return false }
-                    if onlyJSON && !(flow.kind == .json || flow.contentType.lowercased().contains("json")) { return false }
-                    if !statusPrefix.isEmpty {
-                        let code = flow.statusCode.map(String.init) ?? ""
-                        if !code.hasPrefix(statusPrefix) { return false }
-                    }
-                    if !bodyNeedle.isEmpty {
-                        let resp = flow.responseFinal ?? flow.responseOriginal
-                        let text = resp.flatMap { Inspect.bodyText($0) } ?? ""
-                        if !text.localizedCaseInsensitiveContains(bodyNeedle) { return false }
-                    }
-                    return true
-                }
-                return matches.prefix(limit).map { FlowHeadline(flow: $0, redacted: true) }
+            let snapshot: (flows: [Flow], rec: RecordingSession?) = await MainActor.run {
+                (model.flows, recordingID != nil ? model.recording(for: recordingID) : nil)
             }
+            let rec = snapshot.rec
+            let matches = snapshot.flows.filter { flow in
+                if flow.method == "CONNECT" { return false }
+                if let rec, !rec.contains(flow) { return false }
+                if !hostNeedle.isEmpty && !flow.host.lowercased().contains(hostNeedle) { return false }
+                if !pathNeedle.isEmpty && !flow.path.lowercased().contains(pathNeedle) { return false }
+                if !methodFilter.isEmpty && flow.method.uppercased() != methodFilter { return false }
+                if !ctFilter.isEmpty && !flow.contentType.lowercased().contains(ctFilter) { return false }
+                if onlyJSON && !(flow.kind == .json || flow.contentType.lowercased().contains("json")) { return false }
+                if !statusPrefix.isEmpty {
+                    let code = flow.statusCode.map(String.init) ?? ""
+                    if !code.hasPrefix(statusPrefix) { return false }
+                }
+                if !bodyNeedle.isEmpty {
+                    let resp = flow.responseFinal ?? flow.responseOriginal
+                    let text = resp.flatMap { Inspect.bodyText($0) } ?? ""
+                    if !text.localizedCaseInsensitiveContains(bodyNeedle) { return false }
+                }
+                return true
+            }
+            let headlines = matches.prefix(limit).map { FlowHeadline(flow: $0, redacted: true) }
             return (200, Self.okEncodable(headlines))
 
         case "/api/flowkit_inspect_flow":
@@ -213,48 +234,45 @@ final class MCPBridgeServer: @unchecked Sendable {
             let requestedChars = args["max_body_chars"] as? Int
             let maxChars = max(500, min(50_000, requestedChars ?? 3000))
 
-            let payload: [String: Any]? = await MainActor.run {
-                guard let flow = model.flow(flowID) else { return nil }
-                let reqHeaders = redacted ? TrafficRedactor.redactHeaders(flow.requestFinal.headers) : flow.requestFinal.headers
-                let reqRawText = Inspect.bodyText(flow.requestFinal) ?? ""
-                let reqText = redacted
-                    ? TrafficRedactor.redactBodyText(reqRawText, contentType: flow.requestFinal.value("Content-Type") ?? "", pretty: false)
-                    : reqRawText
-
-                let resp = flow.responseFinal ?? flow.responseOriginal
-                let respHeaders = resp.map { redacted ? TrafficRedactor.redactHeaders($0.headers) : $0.headers } ?? []
-                let respRawText = resp.flatMap { Inspect.bodyText($0) } ?? ""
-                let respText = redacted
-                    ? TrafficRedactor.redactBodyText(respRawText, contentType: flow.contentType, pretty: false)
-                    : respRawText
-                // HTML pages rarely hold what a rule needs; show a taste unless the caller asked for more.
-                let isHTML = flow.contentType.lowercased().contains("html")
-                let respChars = isHTML && requestedChars == nil ? 500 : maxChars
-
-                return [
-                    "id": flow.id.uuidString,
-                    "redacted": redacted,
-                    "method": flow.method,
-                    "url": redacted ? TrafficRedactor.redactURL(flow.urlString) : flow.urlString,
-                    "host": flow.host,
-                    "path": redacted ? TrafficRedactor.redactURL(flow.path) : flow.path,
-                    "status": flow.statusCode as Any,
-                    "contentType": flow.contentType,
-                    "durationMs": flow.durationMs.map { Int($0.rounded()) } as Any,
-                    "rewritten": flow.rewritten,
-                    "mappedNote": flow.mappedNote as Any,
-                    "error": flow.error as Any,
-                    "requestHeaders": reqHeaders.map { ["name": $0.name, "value": $0.value] },
-                    "requestBody": String(reqText.prefix(maxChars)),
-                    "requestBodyTruncated": reqText.count > maxChars,
-                    "responseHeaders": respHeaders.map { ["name": $0.name, "value": $0.value] },
-                    "responseBody": String(respText.prefix(respChars)),
-                    "responseBodyTruncated": respText.count > respChars,
-                ]
-            }
-            guard let payload else {
+            guard let flow = await MainActor.run(body: { model.flow(flowID) }) else {
                 return (404, Self.errorJSON("未找到 flow_id 对应的抓包记录（可能已被清空）。"))
             }
+            let reqHeaders = redacted ? TrafficRedactor.redactHeaders(flow.requestFinal.headers) : flow.requestFinal.headers
+            let reqRawText = Inspect.bodyText(flow.requestFinal) ?? ""
+            let reqText = redacted
+                ? TrafficRedactor.redactBodyText(reqRawText, contentType: flow.requestFinal.value("Content-Type") ?? "", pretty: false)
+                : reqRawText
+
+            let resp = flow.responseFinal ?? flow.responseOriginal
+            let respHeaders = resp.map { redacted ? TrafficRedactor.redactHeaders($0.headers) : $0.headers } ?? []
+            let respRawText = resp.flatMap { Inspect.bodyText($0) } ?? ""
+            let respText = redacted
+                ? TrafficRedactor.redactBodyText(respRawText, contentType: flow.contentType, pretty: false)
+                : respRawText
+            // HTML pages rarely hold what a rule needs; show a taste unless the caller asked for more.
+            let isHTML = flow.contentType.lowercased().contains("html")
+            let respChars = isHTML && requestedChars == nil ? 500 : maxChars
+
+            let payload: [String: Any] = [
+                "id": flow.id.uuidString,
+                "redacted": redacted,
+                "method": flow.method,
+                "url": redacted ? TrafficRedactor.redactURL(flow.urlString) : flow.urlString,
+                "host": flow.host,
+                "path": redacted ? TrafficRedactor.redactURL(flow.path) : flow.path,
+                "status": flow.statusCode as Any,
+                "contentType": flow.contentType,
+                "durationMs": flow.durationMs.map { Int($0.rounded()) } as Any,
+                "rewritten": flow.rewritten,
+                "mappedNote": flow.mappedNote as Any,
+                "error": flow.error as Any,
+                "requestHeaders": reqHeaders.map { ["name": $0.name, "value": $0.value] },
+                "requestBody": String(reqText.prefix(maxChars)),
+                "requestBodyTruncated": reqText.count > maxChars,
+                "responseHeaders": respHeaders.map { ["name": $0.name, "value": $0.value] },
+                "responseBody": String(respText.prefix(respChars)),
+                "responseBodyTruncated": respText.count > respChars,
+            ]
             return (200, Self.okJSON(payload))
 
         case "/api/flowkit_test_qx_script":

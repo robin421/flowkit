@@ -181,7 +181,9 @@ enum SystemProxy {
             let key = "\(candidate.scheme.rawValue):\(candidate.host):\(candidate.port)"
             if seen.contains(key) { continue }
             seen.insert(key)
-            if isTCPPortReachable(host: candidate.host, port: candidate.port, timeoutMs: 250) {
+            let lower = candidate.host.lowercased()
+            let isLoopback = lower == "127.0.0.1" || lower == "localhost" || lower == "::1"
+            if isTCPPortReachable(host: candidate.host, port: candidate.port, timeoutMs: isLoopback ? 80 : 150) {
                 return candidate
             }
         }
@@ -202,6 +204,25 @@ enum SystemProxy {
     }
 
     private static func isTCPPortReachable(host: String, port: Int, timeoutMs: Int32) -> Bool {
+        var ipv4 = sockaddr_in()
+        ipv4.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        ipv4.sin_family = sa_family_t(AF_INET)
+        ipv4.sin_port = UInt16(port).bigEndian
+        if inet_pton(AF_INET, host, &ipv4.sin_addr) == 1 {
+            return withUnsafePointer(to: &ipv4) { ptr in
+                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                    probeSocket(
+                        family: AF_INET,
+                        socktype: SOCK_STREAM,
+                        proto: IPPROTO_TCP,
+                        addr: sa,
+                        addrLen: socklen_t(MemoryLayout<sockaddr_in>.size),
+                        timeoutMs: timeoutMs
+                    )
+                }
+            }
+        }
+
         var hints = addrinfo()
         hints.ai_family = AF_UNSPEC
         hints.ai_socktype = SOCK_STREAM
@@ -210,25 +231,46 @@ enum SystemProxy {
         defer { freeaddrinfo(first) }
         var cur: UnsafeMutablePointer<addrinfo>? = first
         while let info = cur {
-            let fd = Darwin.socket(info.pointee.ai_family, info.pointee.ai_socktype, info.pointee.ai_protocol)
-            if fd >= 0 {
-                defer { Darwin.close(fd) }
-                let flags = fcntl(fd, F_GETFL, 0)
-                _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
-                let rc = Darwin.connect(fd, info.pointee.ai_addr, info.pointee.ai_addrlen)
-                if rc == 0 { return true }
-                if errno == EINPROGRESS {
-                    var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
-                    if poll(&pfd, 1, timeoutMs) > 0 {
-                        var soError: Int32 = 0
-                        var len = socklen_t(MemoryLayout<Int32>.size)
-                        if getsockopt(fd, SOL_SOCKET, SO_ERROR, &soError, &len) == 0, soError == 0 {
-                            return true
-                        }
-                    }
-                }
+            if probeSocket(
+                family: info.pointee.ai_family,
+                socktype: info.pointee.ai_socktype,
+                proto: info.pointee.ai_protocol,
+                addr: info.pointee.ai_addr,
+                addrLen: info.pointee.ai_addrlen,
+                timeoutMs: timeoutMs
+            ) {
+                return true
             }
             cur = info.pointee.ai_next
+        }
+        return false
+    }
+
+    private static func probeSocket(
+        family: Int32,
+        socktype: Int32,
+        proto: Int32,
+        addr: UnsafePointer<sockaddr>?,
+        addrLen: socklen_t,
+        timeoutMs: Int32
+    ) -> Bool {
+        guard let addr else { return false }
+        let fd = Darwin.socket(family, socktype, proto)
+        guard fd >= 0 else { return false }
+        defer { Darwin.close(fd) }
+        let flags = fcntl(fd, F_GETFL, 0)
+        _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+        let rc = Darwin.connect(fd, addr, addrLen)
+        if rc == 0 { return true }
+        if errno == EINPROGRESS {
+            var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+            if poll(&pfd, 1, timeoutMs) > 0 {
+                var soError: Int32 = 0
+                var len = socklen_t(MemoryLayout<Int32>.size)
+                if getsockopt(fd, SOL_SOCKET, SO_ERROR, &soError, &len) == 0, soError == 0 {
+                    return true
+                }
+            }
         }
         return false
     }

@@ -254,28 +254,28 @@ struct EditableRow: Identifiable, Hashable {
 @MainActor
 final class AppModel: ObservableObject {
     // Capture list
-    @Published var flows: [Flow] = [] { didSet { scheduleRecompute() } }
+    @Published var flows: [Flow] = [] { didSet { scheduleRecompute(immediate: false) } }
     @Published private(set) var visible: [Flow] = []
     @Published private(set) var domainTree: [DomainNode] = []
     @Published var selection: Set<UUID> = []
     @Published var sidebar: SidebarItem? = .all {
         didSet {
             guard sidebar != oldValue else { return }
-            if sidebar?.isTraffic ?? true { scheduleRecompute() }
+            if sidebar?.isTraffic ?? true { scheduleRecompute(immediate: true) }
             savePageSoon()
         }
     }
-    @Published var kindFilter: FlowKind? { didSet { scheduleRecompute() } }
-    @Published var search = "" { didSet { scheduleRecompute() } }
-    @Published var searchScope: SearchScope = .url { didSet { scheduleRecompute() } }
-    @Published var methodFilter = "" { didSet { scheduleRecompute() } }
-    @Published var statusFilter = "" { didSet { scheduleRecompute() } }
-    @Published var hideConnect = true { didSet { scheduleRecompute() } }
-    @Published var onlyRewritten = false { didSet { scheduleRecompute() } }
+    @Published var kindFilter: FlowKind? { didSet { scheduleRecompute(immediate: true) } }
+    @Published var search = "" { didSet { scheduleRecompute(immediate: true) } }
+    @Published var searchScope: SearchScope = .url { didSet { scheduleRecompute(immediate: true) } }
+    @Published var methodFilter = "" { didSet { scheduleRecompute(immediate: true) } }
+    @Published var statusFilter = "" { didSet { scheduleRecompute(immediate: true) } }
+    @Published var hideConnect = true { didSet { scheduleRecompute(immediate: true) } }
+    @Published var onlyRewritten = false { didSet { scheduleRecompute(immediate: true) } }
     @Published var sortOrder: [KeyPathComparator<Flow>] = [KeyPathComparator(\Flow.startedAt, order: .reverse)] {
-        didSet { scheduleRecompute() }
+        didSet { scheduleRecompute(immediate: true) }
     }
-    @Published var pinned: Set<UUID> = [] { didSet { scheduleRecompute() } }
+    @Published var pinned: Set<UUID> = [] { didSet { scheduleRecompute(immediate: true) } }
     @Published var marks: [UUID: FlowMark] = [:]
     @Published var sessionName: String?
 
@@ -334,6 +334,7 @@ final class AppModel: ObservableObject {
     @Published var selectedBundleID: UUID?
     @Published var qxPolicyMapping: QXPolicyMapping = QXPolicyMapping()
     @Published var trialHitCounts: [UUID: Int] = [:]
+    @Published var recentAssistantDomains: [DomainSummary] = []
     @Published var lastExportResult: QXExportResult?
     @Published var mcpBridgeRunning = false
     @Published var mcpBridgePort = 0
@@ -374,6 +375,8 @@ final class AppModel: ObservableObject {
     private var editorOriginal = HTTPMessage()
     private var proxyRecoveryDone = false
     private var recomputeScheduled = false
+    private var recomputeWorkItem: DispatchWorkItem?
+    private var lastRecomputeAt: TimeInterval = 0
     private var pageSaveScheduled = false
     /// Page to open once the sidebar is on screen (restored page or -FlowkitShot). Setting the
     /// selection before the sidebar exists gets overwritten when the sidebar list first loads.
@@ -458,18 +461,50 @@ final class AppModel: ObservableObject {
 
     // MARK: - Filtering
 
-    private func scheduleRecompute() {
-        guard !recomputeScheduled else { return }
-        recomputeScheduled = true
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                self?.recomputeScheduled = false
-                self?.recompute()
+    private func scheduleRecompute(immediate: Bool = true) {
+        if immediate {
+            recomputeWorkItem?.cancel()
+            recomputeWorkItem = nil
+            guard !recomputeScheduled else { return }
+            recomputeScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.recomputeScheduled = false
+                    self.recompute()
+                }
             }
+            return
+        }
+
+        if recomputeScheduled || recomputeWorkItem != nil { return }
+        let elapsed = CFAbsoluteTimeGetCurrent() - lastRecomputeAt
+        let minInterval = 0.08
+        if elapsed >= minInterval {
+            recomputeScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.recomputeScheduled = false
+                    self.recompute()
+                }
+            }
+        } else {
+            let delay = max(0.01, minInterval - elapsed)
+            let item = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.recomputeWorkItem = nil
+                    self.recompute()
+                }
+            }
+            recomputeWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
         }
     }
 
     func recompute() {
+        lastRecomputeAt = CFAbsoluteTimeGetCurrent()
         let needle = search.trimmingCharacters(in: .whitespaces)
         let method = methodFilter.trimmingCharacters(in: .whitespaces)
         let status = statusFilter.trimmingCharacters(in: .whitespaces)
@@ -701,8 +736,9 @@ final class AppModel: ObservableObject {
             let authority = try CertificateAuthority(directory: AppPaths.ca)
             self.authority = authority
             caExists = true
-            let tun = NetworkInspector.activeTUNInterfaces()
-            let detectedProxy = SystemProxy.detectExternalProxy(excludingPort: port)
+            let (tun, detectedProxy) = await Task.detached {
+                (NetworkInspector.activeTUNInterfaces(), SystemProxy.detectExternalProxy(excludingPort: port))
+            }.value
             detectedTUNInterfaces = tun
             detectedSystemUpstream = detectedProxy
             let configuration = ProxyConfiguration(
@@ -983,8 +1019,8 @@ final class AppModel: ObservableObject {
         let caDER = authority?.certificateDER
         let result: VPNTestState = await Task.detached {
             let config = URLSessionConfiguration.ephemeral
-            config.timeoutIntervalForRequest = 6
-            config.timeoutIntervalForResource = 6
+            config.timeoutIntervalForRequest = 4
+            config.timeoutIntervalForResource = 4
             config.connectionProxyDictionary = [
                 kCFNetworkProxiesHTTPEnable as String: 1,
                 kCFNetworkProxiesHTTPProxy as String: "127.0.0.1",
@@ -1002,20 +1038,26 @@ final class AppModel: ObservableObject {
                 guard let checkURL = URL(string: "https://www.google.com/generate_204") else {
                     return .failed("检测地址无效")
                 }
+                async let ipTask: String? = {
+                    guard let ipURL = URL(string: "https://api.ipify.org") else { return nil }
+                    var ipReq = URLRequest(url: ipURL)
+                    ipReq.timeoutInterval = 2.2
+                    guard let (ipData, ipResp) = try? await session.data(for: ipReq),
+                          (ipResp as? HTTPURLResponse)?.statusCode == 200,
+                          let raw = String(data: ipData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                          !raw.isEmpty else {
+                        return nil
+                    }
+                    return raw
+                }()
+
                 let (_, response) = try await session.data(from: checkURL)
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
                 let ms = max(1, Int(Date().timeIntervalSince(started) * 1000))
                 guard (200..<400).contains(code) else {
                     return .failed("外网返回状态码 \(code)，请检查电脑 VPN 是否已开启。")
                 }
-                var ipText: String?
-                if let ipURL = URL(string: "https://api.ipify.org"),
-                   let (ipData, ipResp) = try? await session.data(from: ipURL),
-                   (ipResp as? HTTPURLResponse)?.statusCode == 200,
-                   let raw = String(data: ipData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                   !raw.isEmpty {
-                    ipText = raw
-                }
+                let ipText = await ipTask
                 return .reachable(egressIP: ipText, latencyMs: ms)
             } catch {
                 return .failed("无法通过 Flowkit 连通外网：\(error.localizedDescription)")
@@ -1093,29 +1135,57 @@ final class AppModel: ObservableObject {
     // MARK: - Live updates
 
     func apply(_ envelope: LiveEnvelope) {
-        switch envelope.type {
-        case "remove":
-            // The hub trims to a short history for phones; the Mac keeps its own longer list.
-            return
-        case "upsert":
-            guard let flow = envelope.flow else { return }
-            let isNewBreakpoint = flow.phase == .waitingBreakpoint
-                && self.flow(flow.id)?.phase != .waitingBreakpoint
-            LiveCoding.apply(envelope, to: &flows)
-            if flows.count > maxFlows {
-                let overflow = flows.suffix(flows.count - maxFlows).map(\.id)
-                flows.removeLast(flows.count - maxFlows)
-                pinned.subtract(overflow)
+        applyBatch([envelope])
+    }
+
+    func applyBatch(_ envelopes: [LiveEnvelope]) {
+        guard !envelopes.isEmpty else { return }
+        var updatedFlows = flows
+        var didChangeFlows = false
+        var latestBreakpoint: Flow?
+        var overflowIDs: [UUID] = []
+
+        for envelope in envelopes {
+            switch envelope.type {
+            case "remove":
+                // The hub trims to a short history for phones; the Mac keeps its own longer list.
+                continue
+            case "upsert":
+                guard let flow = envelope.flow else { continue }
+                let wasWaiting = updatedFlows.first(where: { $0.id == flow.id })?.phase == .waitingBreakpoint
+                let isNewBreakpoint = flow.phase == .waitingBreakpoint && !wasWaiting
+                LiveCoding.apply(envelope, to: &updatedFlows)
+                didChangeFlows = true
+                if isNewBreakpoint {
+                    latestBreakpoint = flow
+                }
+            default:
+                LiveCoding.apply(envelope, to: &updatedFlows)
+                didChangeFlows = true
             }
-            if isNewBreakpoint {
-                if editorToken == nil { selection = [flow.id] }
-                NSApp.requestUserAttention(.informationalRequest)
-                statusMessage = "断点：\(flow.method) \(flow.host)\(flow.pathOnly)"
-            }
-        default:
-            LiveCoding.apply(envelope, to: &flows)
         }
-        selection = selection.filter { id in flows.contains { $0.id == id } }
+
+        if didChangeFlows {
+            if updatedFlows.count > maxFlows {
+                overflowIDs = updatedFlows.suffix(updatedFlows.count - maxFlows).map(\.id)
+                updatedFlows.removeLast(updatedFlows.count - maxFlows)
+            }
+            flows = updatedFlows
+            if !overflowIDs.isEmpty {
+                pinned.subtract(overflowIDs)
+            }
+        }
+
+        if let bp = latestBreakpoint {
+            if editorToken == nil { selection = [bp.id] }
+            NSApp.requestUserAttention(.informationalRequest)
+            statusMessage = "断点：\(bp.method) \(bp.host)\(bp.pathOnly)"
+        }
+
+        let validSelection = selection.filter { id in flows.contains { $0.id == id } }
+        if validSelection != selection {
+            selection = validSelection
+        }
         if let selected {
             syncEditor(selected)
         } else if let editorFlowID, flow(editorFlowID)?.phase != .waitingBreakpoint {
@@ -1159,24 +1229,23 @@ final class AppModel: ObservableObject {
         NSWorkspace.shared.open(url)
     }
 
-    func refreshTrust() {
-        guard let path = certificateURL?.path else {
-            caTrustText = "还没有生成证书。"
-            caTrusted = nil
-            return
-        }
-        #if APP_STORE
-        // The sandbox cannot run `security`; evaluate the root against the user's trust settings instead.
-        _ = path
-        let trusted: Bool = {
-            guard let der = authority?.certificateDER, let cert = SecCertificateCreateWithData(nil, der as CFData) else { return false }
+    nonisolated private static func evaluateCATrust(der: Data?, path: String) -> Bool {
+        let inProcessTrusted: Bool = {
+            guard let der, let cert = SecCertificateCreateWithData(nil, der as CFData) else { return false }
             var trust: SecTrust?
             guard SecTrustCreateWithCertificates(cert, SecPolicyCreateBasicX509(), &trust) == errSecSuccess, let trust else { return false }
             return SecTrustEvaluateWithError(trust, nil)
         }()
+        if inProcessTrusted { return true }
+        #if APP_STORE
+        _ = path
+        return false
         #else
-        let trusted = Shell.run("/usr/bin/security", ["verify-cert", "-c", path]).status == 0
+        return Shell.run("/usr/bin/security", ["verify-cert", "-c", path]).status == 0
         #endif
+    }
+
+    private func applyTrustResult(_ trusted: Bool) {
         if trusted {
             caTrusted = true
             caTrustError = nil
@@ -1184,6 +1253,21 @@ final class AppModel: ObservableObject {
         } else {
             caTrusted = false
             caTrustText = "系统还没有信任 Flowkit CA，HTTPS 正文会看不到。"
+        }
+    }
+
+    func refreshTrust() {
+        guard let path = certificateURL?.path else {
+            caTrustText = "还没有生成证书。"
+            caTrusted = nil
+            return
+        }
+        let der = authority?.certificateDER
+        Task.detached(priority: .userInitiated) {
+            let trusted = Self.evaluateCATrust(der: der, path: path)
+            await MainActor.run { [weak self] in
+                self?.applyTrustResult(trusted)
+            }
         }
     }
 
@@ -1200,9 +1284,10 @@ final class AppModel: ObservableObject {
         caTrustError = nil
         Task.detached {
             let outcome = TrustInstaller.installAndTrust(derData: der, certificatePath: path)
+            let trusted = Self.evaluateCATrust(der: der, path: path)
             await MainActor.run {
                 self.installingTrust = false
-                self.refreshTrust()
+                self.applyTrustResult(trusted)
                 if self.caTrusted == true {
                     self.caTrustError = nil
                     self.statusMessage = "Flowkit CA 证书已信任"
@@ -1509,6 +1594,8 @@ final class AppModel: ObservableObject {
 private final class EnvelopeRelay: @unchecked Sendable {
     private let lock = NSLock()
     private weak var model: AppModel?
+    private var pending: [LiveEnvelope] = []
+    private var drainScheduled = false
 
     func bind(_ model: AppModel) {
         lock.lock()
@@ -1518,11 +1605,24 @@ private final class EnvelopeRelay: @unchecked Sendable {
 
     func emit(_ envelope: LiveEnvelope) {
         lock.lock()
-        let model = self.model
+        pending.append(envelope)
+        let shouldSchedule = !drainScheduled
+        if shouldSchedule {
+            drainScheduled = true
+        }
         lock.unlock()
-        DispatchQueue.main.async {
+        guard shouldSchedule else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            let batch = self.pending
+            self.pending.removeAll(keepingCapacity: true)
+            self.drainScheduled = false
+            let model = self.model
+            self.lock.unlock()
+            guard !batch.isEmpty else { return }
             MainActor.assumeIsolated {
-                model?.apply(envelope)
+                model?.applyBatch(batch)
             }
         }
     }

@@ -119,7 +119,89 @@ final class BriefTests: XCTestCase {
         XCTAssertTrue(AssistantPrompt.workflow(goal: .adblock, appName: nil, recordingID: nil).contains("「这个 App」"))
     }
 
+    func testRoutingBriefPopulatesSuggestedPolicyAndLatency() throws {
+        let flows = [
+            timedJSON(at: 1, duration: 0.10, host: "gdt.qq.com", path: "/ad"),
+            timedJSON(at: 2, duration: 0.08, host: "api.bilibili.com", path: "/x/feed"),
+            timedJSON(at: 3, duration: 0.42, host: "api.openai.com", path: "/v1/models"),
+            timedJSON(at: 4, duration: 0.15, host: "unknown.custom-app.test", path: "/v1/ping"),
+        ]
+        let recording = RecordingSession(name: "分流测试", goal: .routing, startedAt: start, endedAt: start.addingTimeInterval(60))
+        let brief = TrafficAnalyzer.buildBrief(flows: flows, recording: recording)
+        let byHost = Dictionary(uniqueKeysWithValues: brief.domains.map { ($0.host, $0) })
+
+        XCTAssertEqual(byHost["gdt.qq.com"]?.suggestedPolicy, "reject")
+        XCTAssertEqual(byHost["gdt.qq.com"]?.avgMs, 100)
+        XCTAssertEqual(byHost["api.bilibili.com"]?.suggestedPolicy, "direct")
+        XCTAssertEqual(byHost["api.bilibili.com"]?.avgMs, 80)
+        XCTAssertEqual(byHost["api.openai.com"]?.suggestedPolicy, "proxy")
+        XCTAssertEqual(byHost["api.openai.com"]?.avgMs, 420)
+        XCTAssertNil(byHost["unknown.custom-app.test"]?.suggestedPolicy)
+        XCTAssertEqual(byHost["unknown.custom-app.test"]?.avgMs, 150)
+    }
+
+    func testDomainProbeNormalizesCachesAndFailsFastWithoutBlocking() async throws {
+        DomainProbe.clearCache()
+        defer { DomainProbe.clearCache() }
+
+        let first = await DomainProbe.probeAll(["https://127.0.0.1:8443/v1/test", "127.0.0.1"])
+        XCTAssertEqual(first.count, 1)
+        let loopback = try XCTUnwrap(first.first)
+        XCTAssertEqual(loopback.domain, "127.0.0.1")
+        XCTAssertEqual(loopback.resolvedIPs, ["127.0.0.1"])
+        XCTAssertTrue(loopback.isFakeOrPrivateIP)
+
+        let cacheStart = Date()
+        let cached = await DomainProbe.probeAll(["127.0.0.1"])
+        let cacheElapsed = Date().timeIntervalSince(cacheStart)
+        XCTAssertEqual(cached, first)
+        XCTAssertLessThan(cacheElapsed, 0.05, "Expected cached probe to return in <50ms, took \(cacheElapsed)s")
+
+        let nxStart = Date()
+        let nxResults = await DomainProbe.probeAll([
+            "nx1.flowkit-nonexistent-test.invalid",
+            "nx2.flowkit-nonexistent-test.invalid",
+        ])
+        let nxElapsed = Date().timeIntervalSince(nxStart)
+        XCTAssertEqual(nxResults.count, 2)
+        // On direct DNS, .invalid fails resolution (tcpReachable == false);
+        // on a TUN Fake-IP Mac, .invalid resolves to 198.18/19.x.x and short-circuits TCP probing (isFakeOrPrivateIP == true, latencyMs == nil).
+        XCTAssertTrue(
+            nxResults.allSatisfy { !$0.tcpReachable || ($0.isFakeOrPrivateIP && $0.latencyMs == nil) },
+            "Unexpected results for .invalid domains: \(nxResults)"
+        )
+        XCTAssertLessThan(nxElapsed, 2.0, "Expected nonexistent domain probes to complete fast without blocking, took \(nxElapsed)s")
+
+        let shortStart = Date()
+        let fakeIP = await DomainProbe.probeSingle("198.18.0.42")
+        let sinkhole = await DomainProbe.probeSingle("0.0.0.0")
+        let shortElapsed = Date().timeIntervalSince(shortStart)
+        XCTAssertTrue(fakeIP.tcpReachable)
+        XCTAssertTrue(fakeIP.isFakeOrPrivateIP)
+        XCTAssertNil(fakeIP.latencyMs)
+        XCTAssertFalse(sinkhole.tcpReachable)
+        XCTAssertTrue(sinkhole.isFakeOrPrivateIP)
+        XCTAssertNil(sinkhole.latencyMs)
+        XCTAssertLessThan(shortElapsed, 0.05, "Fake-IP and sinkhole IPs must short-circuit TCP probing immediately")
+    }
+
     // MARK: - Fixtures
+
+    private func timedJSON(at offset: TimeInterval, duration: TimeInterval, host: String, path: String) -> Flow {
+        Flow(
+            startedAt: start.addingTimeInterval(offset),
+            endedAt: start.addingTimeInterval(offset + duration),
+            method: "GET",
+            scheme: "https",
+            host: host,
+            port: 443,
+            path: path,
+            phase: .complete,
+            requestOriginal: HTTPMessage(),
+            requestFinal: HTTPMessage(),
+            responseOriginal: HTTPMessage(status: 200, headers: [Header(name: "Content-Type", value: "application/json")], body: Data("{}".utf8))
+        )
+    }
 
     private func checkin(at offset: TimeInterval, sign: String, time: Int) -> Flow {
         let body = "f=iphone&sign=\(sign)&time=\(time)&v=10.4.0"

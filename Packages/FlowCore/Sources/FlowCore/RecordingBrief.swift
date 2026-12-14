@@ -50,6 +50,8 @@ public struct CompactDomain: Codable, Sendable, Equatable {
     public var host: String
     public var requests: Int
     public var errors: Int?
+    public var avgMs: Int?
+    public var suggestedPolicy: String?
     public var tags: [String]
 }
 
@@ -112,6 +114,8 @@ extension TrafficAnalyzer {
                 host: summary.host,
                 requests: summary.requestCount,
                 errors: summary.errorCount > 0 ? summary.errorCount : nil,
+                avgMs: summary.avgDurationMs > 0 ? summary.avgDurationMs : nil,
+                suggestedPolicy: summary.suggestedPolicy,
                 tags: summary.tags.filter { $0 != "hasJSONBody" }
             )
         }
@@ -155,9 +159,12 @@ extension TrafficAnalyzer {
         let path = latest.pathOnly.lowercased()
         let json = isJSON(latest)
         let adHost = matchesAdHost(host) || matchesTrackerHost(host)
-        let responseText = (Inspect.bodyText(latest.responseFinal ?? latest.responseOriginal) ?? "")
-            .prefix(4000)
-            .lowercased()
+
+        func loadResponseText() -> String {
+            (Inspect.bodyText(latest.responseFinal ?? latest.responseOriginal) ?? "")
+                .prefix(4000)
+                .lowercased()
+        }
 
         switch goal {
         case .checkin:
@@ -167,6 +174,7 @@ extension TrafficAnalyzer {
             } else if weakCheckinFragments.contains(where: { path.contains($0) }) {
                 score += 20
             }
+            let responseText = loadResponseText()
             if checkinBodyWords.contains(where: { responseText.contains($0) }) { score += 35 }
             guard score > 0 else { return 0 }
             if latest.method == "POST" { score += 15 }
@@ -178,7 +186,10 @@ extension TrafficAnalyzer {
             var score = 0
             if adHost { score += 60 }
             if adPathFragments.contains(where: { path.contains($0) }) { score += 50 }
-            if json && adBodyWords.contains(where: { responseText.contains($0) }) { score += 30 }
+            if json {
+                let responseText = loadResponseText()
+                if adBodyWords.contains(where: { responseText.contains($0) }) { score += 30 }
+            }
             return score
         case .rewrite, .general:
             guard json else { return 0 }
@@ -319,6 +330,10 @@ extension TrafficAnalyzer {
         return formPairs(String(path[path.index(after: index)...]))
     }
 
+    private static let formEncodedRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"^[^=&\s]+=[^&\s]*(&[^=&\s]+=[^&\s]*)*$"#
+    )
+
     static func bodyPairs(_ message: HTTPMessage) -> (pairs: [(String, String)], format: String?) {
         guard let text = Inspect.bodyText(message)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
             return ([], nil)
@@ -336,8 +351,14 @@ extension TrafficAnalyzer {
                 return (pairs, "json")
             }
         }
-        if contentType.contains("x-www-form-urlencoded") || text.range(of: #"^[^=&\s]+=[^&\s]*(&[^=&\s]+=[^&\s]*)*$"#, options: .regularExpression) != nil {
+        if contentType.contains("x-www-form-urlencoded") {
             return (formPairs(text), "form")
+        }
+        if text.count <= 8192, text.contains("="), let regex = formEncodedRegex {
+            let range = NSRange(text.startIndex..., in: text)
+            if regex.firstMatch(in: text, range: range) != nil {
+                return (formPairs(text), "form")
+            }
         }
         return ([], "text")
     }
@@ -367,7 +388,7 @@ extension TrafficAnalyzer {
             ]
         case .routing:
             return [
-                "按 domains 判断走代理、直连还是拦截；拿不准的用 flowkit_probe_domains 实测（一次最多 20 个）。",
+                "按 domains 里的 suggestedPolicy、实测 avgMs 和错误数直接归类代理/直连/拦截；仅对无 suggestedPolicy 且归属不明的少量陌生域名调用一次 flowkit_probe_domains（不要全量探测）。",
                 "flowkit_save_qx_bundle(category: routing) 保存，每条规则写白话理由，用户确认后 flowkit_export_qx_bundle。",
             ]
         case .rewrite:
@@ -448,7 +469,7 @@ public enum AssistantPrompt {
         }
         switch goal {
         case .routing:
-            lines.append("2. 按 brief 里的 domains 判断走代理、直连还是拦截；拿不准的用 flowkit_probe_domains 实测。")
+            lines.append("2. 优先按 brief 里的 domains（已含抓包实测 avgMs 与 suggestedPolicy 预判）直接判断代理、直连或拦截；仅对没有预判且拿不准的少量陌生域名调用一次 flowkit_probe_domains 补测。")
         default:
             lines.append("2. 只对最可能的 1～2 条调用 flowkit_inspect_flow 看细节（保持脱敏）。")
         }

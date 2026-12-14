@@ -7,6 +7,12 @@ final class FlowkitMCPServer {
     private let serverName = "flowkit"
     private let serverVersion = "1.0.0"
 
+    private lazy var bridgeSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.connectionProxyDictionary = [:] // Never loop back through system proxy!
+        return URLSession(configuration: config)
+    }()
+
     private let serverInstructions = """
     Flowkit is a macOS/iPhone HTTP(S) capture proxy & Quantumult X rule workshop designed for non-technical users.
     Preferred workflow when helping a user with ad-blocking, domain routing, request/response rewriting, or auto check-in scripts:
@@ -211,15 +217,10 @@ final class FlowkitMCPServer {
         request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
         request.httpBody = (try? JSONSerialization.data(withJSONObject: payload)) ?? Data("{}".utf8)
 
-        let config = URLSessionConfiguration.ephemeral
-        config.connectionProxyDictionary = [:] // Never loop back through system proxy!
-        let session = URLSession(configuration: config)
-        defer { session.invalidateAndCancel() }
-
         let semaphore = DispatchSemaphore(value: 0)
         var outcome: Result<Data, Error> = .failure(NSError(domain: "FlowkitMCP", code: 2, userInfo: [NSLocalizedDescriptionKey: "请求超时"]))
 
-        session.dataTask(with: request) { data, response, error in
+        bridgeSession.dataTask(with: request) { data, response, error in
             if let error {
                 outcome = .failure(error)
             } else if let http = response as? HTTPURLResponse, http.statusCode == 401 {
@@ -332,7 +333,7 @@ final class FlowkitMCPServer {
             ],
             [
                 "name": "flowkit_probe_domains",
-                "description": "并发实测最多 20 个域名的 DNS 解析（含 Fake-IP 检测）与 TCP 443 连通性及延迟，辅助准确判断该域名应走代理还是直连。",
+                "description": "并发实测最多 20 个域名的 DNS 解析（含 Fake-IP 检测）与 TCP 443 连通性及延迟（内置异步超时保护与结果缓存）。优先采纳 flowkit_get_recording_brief 中的 suggestedPolicy，仅对归属不明的陌生域名调用此工具补测。",
                 "inputSchema": [
                     "type": "object",
                     "properties": [
