@@ -188,6 +188,10 @@ struct KeyValueTable: View {
     @EnvironmentObject private var model: AppModel
     var rows: [KeyValue]
     var empty: String = "没有内容"
+    var rewriteTitle: String? = nil
+    var removeTitle: String? = nil
+    var onRewrite: (([KeyValue]) -> Void)? = nil
+    var onRemove: (([KeyValue]) -> Void)? = nil
 
     @State private var picked: Set<Int> = []
 
@@ -212,6 +216,15 @@ struct KeyValueTable: View {
             }
             .contextMenu(forSelectionType: Int.self) { ids in
                 let chosen = rows.filter { ids.contains($0.id) }
+                if !chosen.isEmpty && (onRewrite != nil || onRemove != nil) {
+                    if let rewriteTitle, let onRewrite {
+                        Button(rewriteTitle) { onRewrite(chosen) }
+                    }
+                    if let removeTitle, let onRemove {
+                        Button(removeTitle) { onRemove(chosen) }
+                    }
+                    Divider()
+                }
                 Button("复制值") { model.copy(chosen.map(\.value).joined(separator: "\n")) }
                 Button("复制名称") { model.copy(chosen.map(\.name).joined(separator: "\n")) }
                 Button("复制为 Name: Value") { model.copy(chosen.map { "\($0.name): \($0.value)" }.joined(separator: "\n")) }

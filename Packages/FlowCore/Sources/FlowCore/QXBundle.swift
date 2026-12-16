@@ -134,10 +134,13 @@ public enum QXRewriteAction: String, Codable, CaseIterable, Hashable, Sendable {
     case rejectImg = "reject-img"
     case rejectDict = "reject-dict"
     case rejectArray = "reject-array"
+    case requestHeader = "request-header"
+    case responseHeader = "response-header"
     case responseBody = "response-body"
-    case scriptResponseBody = "script-response-body"
     case scriptRequestHeader = "script-request-header"
     case scriptRequestBody = "script-request-body"
+    case scriptResponseHeader = "script-response-header"
+    case scriptResponseBody = "script-response-body"
     case redirect302 = "302"
 
     public var title: String {
@@ -147,10 +150,13 @@ public enum QXRewriteAction: String, Codable, CaseIterable, Hashable, Sendable {
         case .rejectImg: return "空白图片拦截"
         case .rejectDict: return "空对象拦截 {}"
         case .rejectArray: return "空数组拦截 []"
+        case .requestHeader: return "正则改请求头"
+        case .responseHeader: return "正则改响应头"
         case .responseBody: return "正则改响应"
-        case .scriptResponseBody: return "JS 改响应"
         case .scriptRequestHeader: return "JS 抓/改请求头"
         case .scriptRequestBody: return "JS 改请求体"
+        case .scriptResponseHeader: return "JS 改响应头"
+        case .scriptResponseBody: return "JS 改响应"
         case .redirect302: return "302 跳转"
         }
     }
@@ -164,7 +170,7 @@ public enum QXRewriteAction: String, Codable, CaseIterable, Hashable, Sendable {
 
     public var isScript: Bool {
         switch self {
-        case .scriptResponseBody, .scriptRequestHeader, .scriptRequestBody: return true
+        case .scriptResponseBody, .scriptResponseHeader, .scriptRequestHeader, .scriptRequestBody: return true
         default: return false
         }
     }
@@ -172,6 +178,7 @@ public enum QXRewriteAction: String, Codable, CaseIterable, Hashable, Sendable {
     public var scriptPhase: QXScriptPhase? {
         switch self {
         case .scriptResponseBody: return .responseBody
+        case .scriptResponseHeader: return .responseHeader
         case .scriptRequestHeader: return .requestHeader
         case .scriptRequestBody: return .requestBody
         default: return nil
@@ -230,12 +237,16 @@ public struct QXRewriteRule: Codable, Identifiable, Hashable, Sendable, Equatabl
 
 public enum QXScriptKind: String, Codable, CaseIterable, Hashable, Sendable {
     case responseRewrite
+    case responseHeaderRewrite
+    case requestRewrite
     case requestHeaderCapture
     case checkinTask
 
     public var title: String {
         switch self {
         case .responseRewrite: return "响应改写脚本"
+        case .responseHeaderRewrite: return "响应头改写脚本"
+        case .requestRewrite: return "请求改写脚本"
         case .requestHeaderCapture: return "获取 Cookie/Token 脚本"
         case .checkinTask: return "定时签到脚本"
         }
@@ -533,10 +544,10 @@ public enum QXValidator {
                     errors.append("重写引用了不存在的脚本文件：\(filename)")
                 }
             }
-            if rewrite.action == .responseBody {
+            if rewrite.action == .responseBody || rewrite.action == .requestHeader || rewrite.action == .responseHeader {
                 let pat = rewrite.replacementRegex ?? ""
                 if pat.isEmpty || (try? NSRegularExpression(pattern: pat)) == nil {
-                    errors.append("response-body 缺少有效替换正则：\(rewrite.urlRegex)")
+                    errors.append("\(rewrite.action.rawValue) 缺少有效替换正则：\(rewrite.urlRegex)")
                 }
             }
         }
@@ -702,11 +713,19 @@ public enum QXExporter {
             switch rule.action {
             case .reject, .reject200, .rejectImg, .rejectDict, .rejectArray:
                 lines.append("\(rule.urlRegex) url \(rule.action.rawValue)")
+            case .requestHeader:
+                let pat = rule.replacementRegex ?? ""
+                let rep = rule.replacementValue ?? ""
+                lines.append("\(rule.urlRegex) url request-header \(pat) request-header \(rep)")
+            case .responseHeader:
+                let pat = rule.replacementRegex ?? ""
+                let rep = rule.replacementValue ?? ""
+                lines.append("\(rule.urlRegex) url response-header \(pat) response-header \(rep)")
             case .responseBody:
                 let pat = rule.replacementRegex ?? ""
                 let rep = rule.replacementValue ?? ""
                 lines.append("\(rule.urlRegex) url response-body \(pat) response-body \(rep)")
-            case .scriptResponseBody, .scriptRequestHeader, .scriptRequestBody:
+            case .scriptResponseBody, .scriptResponseHeader, .scriptRequestHeader, .scriptRequestBody:
                 let script = rule.scriptFilename ?? "flowkit_script.js"
                 lines.append("\(rule.urlRegex) url \(rule.action.rawValue) \(script)")
             case .redirect302:
@@ -1212,6 +1231,36 @@ public enum QXExporter {
                     qxURLRegex: urlRegex,
                     qxRejectMode: rewrite.action.rawValue
                 ))
+            case .requestHeader:
+                let find = rewrite.replacementRegex ?? ""
+                let replace = rewrite.replacementValue ?? ""
+                guard !find.isEmpty else { continue }
+                out.append(RewriteRule(
+                    enabled: true,
+                    kind: .rewrite,
+                    name: "[试跑·改请求头] \(rewrite.reason.isEmpty ? urlRegex : rewrite.reason)",
+                    hostPattern: "",
+                    pathPattern: "",
+                    useRegex: true,
+                    bundleID: bundle.id,
+                    qxURLRegex: urlRegex,
+                    qxRequestHeaderReplacement: BodyReplacement(find: find, replace: replace, regex: true)
+                ))
+            case .responseHeader:
+                let find = rewrite.replacementRegex ?? ""
+                let replace = rewrite.replacementValue ?? ""
+                guard !find.isEmpty else { continue }
+                out.append(RewriteRule(
+                    enabled: true,
+                    kind: .rewrite,
+                    name: "[试跑·改响应头] \(rewrite.reason.isEmpty ? urlRegex : rewrite.reason)",
+                    hostPattern: "",
+                    pathPattern: "",
+                    useRegex: true,
+                    bundleID: bundle.id,
+                    qxURLRegex: urlRegex,
+                    qxResponseHeaderReplacement: BodyReplacement(find: find, replace: replace, regex: true)
+                ))
             case .responseBody:
                 let find = rewrite.replacementRegex ?? ""
                 let replace = rewrite.replacementValue ?? ""
@@ -1227,7 +1276,7 @@ public enum QXExporter {
                     bundleID: bundle.id,
                     qxURLRegex: urlRegex
                 ))
-            case .scriptResponseBody, .scriptRequestHeader, .scriptRequestBody:
+            case .scriptResponseBody, .scriptResponseHeader, .scriptRequestHeader, .scriptRequestBody:
                 guard let filename = rewrite.scriptFilename, let js = scriptsByName[filename], let phase = rewrite.action.scriptPhase else {
                     continue
                 }
@@ -1263,5 +1312,353 @@ public enum QXExporter {
         }
 
         return out
+    }
+
+    // MARK: - Deterministic Native RewriteRule -> QXRuleBundle Converter (Zero AI)
+
+    /// Deterministically converts a Flowkit local `RewriteRule` (`.rewrite` or `.mapLocal`)
+    /// into a ready-to-validate `QXRuleBundle` with Quantumult X rewrite rules and JS scripts,
+    /// without invoking any external AI model.
+    public static func bundleFromRewriteRule(_ rule: RewriteRule) -> QXRuleBundle? {
+        guard rule.kind == .rewrite || rule.kind == .mapLocal else { return nil }
+
+        let (urlRegex, hostnames) = buildQXMatcher(for: rule)
+        let slug = String(rule.id.uuidString.prefix(8)).lowercased()
+        var rewrites: [QXRewriteRule] = []
+        var scripts: [QXScriptFile] = []
+
+        if rule.kind == .mapLocal {
+            var bodyText = rule.responseBody ?? ""
+            if let path = rule.localFilePath, !path.isEmpty,
+               let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+               let text = String(data: data, encoding: .utf8) {
+                bodyText = text
+            }
+            let statusCode = rule.statusOverride ?? 200
+            var headers = rule.responseHeaderSet
+            if let ct = rule.responseContentType, !ct.isEmpty,
+               !headers.contains(where: { $0.name.caseInsensitiveCompare("Content-Type") == .orderedSame }) {
+                headers.append(Header(name: "Content-Type", value: ct))
+            }
+            let filename = "flowkit_rule_\(slug)_mock.js"
+            let js = renderResponseScript(
+                setHeaders: headers,
+                removeHeaders: rule.responseHeaderRemove,
+                statusOverride: statusCode,
+                bodyOverride: bodyText,
+                bodyReplacements: [],
+                includeBody: true
+            )
+            scripts.append(QXScriptFile(filename: filename, kind: .responseRewrite, content: js, description: "本地 Map Local 响应模板"))
+            rewrites.append(QXRewriteRule(
+                urlRegex: urlRegex,
+                action: .scriptResponseBody,
+                scriptFilename: filename,
+                reason: "返回自定义本地 Mock 响应（状态码 \(statusCode)）"
+            ))
+        } else {
+            // 1. Request headers & query parameters
+            let hasReqHeaders = !rule.requestHeaderSet.isEmpty || !rule.requestHeaderRemove.isEmpty
+            let hasQueryChanges = !rule.queryParamSet.isEmpty || !rule.queryParamRemove.isEmpty
+            if hasReqHeaders || hasQueryChanges {
+                let filename = "flowkit_rule_\(slug)_req.js"
+                let js = renderRequestHeaderScript(
+                    setHeaders: rule.requestHeaderSet,
+                    removeHeaders: rule.requestHeaderRemove,
+                    setQuery: rule.queryParamSet,
+                    removeQuery: rule.queryParamRemove
+                )
+                scripts.append(QXScriptFile(filename: filename, kind: .requestRewrite, content: js, description: "修改请求头或 URL 参数"))
+                rewrites.append(QXRewriteRule(
+                    urlRegex: urlRegex,
+                    action: .scriptRequestHeader,
+                    scriptFilename: filename,
+                    reason: "按本地规则修改请求头/参数"
+                ))
+            }
+
+            // 2. Request body
+            let activeReqReps = rule.requestBodyReplacements.filter { !$0.find.isEmpty }
+            if rule.requestBody != nil || !activeReqReps.isEmpty {
+                let filename = "flowkit_rule_\(slug)_req_body.js"
+                let js = renderRequestBodyScript(bodyOverride: rule.requestBody, bodyReplacements: activeReqReps)
+                scripts.append(QXScriptFile(filename: filename, kind: .requestRewrite, content: js, description: "修改请求正文"))
+                rewrites.append(QXRewriteRule(
+                    urlRegex: urlRegex,
+                    action: .scriptRequestBody,
+                    scriptFilename: filename,
+                    reason: "按本地规则修改请求正文"
+                ))
+            }
+
+            // 3. Response headers, status, and body
+            let hasRespHeadersOrStatus = !rule.responseHeaderSet.isEmpty || !rule.responseHeaderRemove.isEmpty || rule.statusOverride != nil
+            let activeRespReps = rule.responseBodyReplacements.filter { !$0.find.isEmpty }
+            let hasRespBody = rule.responseBody != nil || !activeRespReps.isEmpty
+
+            if hasRespBody {
+                if !hasRespHeadersOrStatus, rule.responseBody == nil, activeRespReps.count == 1 {
+                    let rep = activeRespReps[0]
+                    let pattern = rep.regex ? rep.find : NSRegularExpression.escapedPattern(for: rep.find)
+                    rewrites.append(QXRewriteRule(
+                        urlRegex: urlRegex,
+                        action: .responseBody,
+                        replacementRegex: pattern,
+                        replacementValue: rep.replace,
+                        reason: "替换响应正文中的「\(rep.find)」"
+                    ))
+                } else {
+                    let filename = "flowkit_rule_\(slug)_resp.js"
+                    var headers = rule.responseHeaderSet
+                    if let ct = rule.responseContentType, !ct.isEmpty,
+                       !headers.contains(where: { $0.name.caseInsensitiveCompare("Content-Type") == .orderedSame }) {
+                        headers.append(Header(name: "Content-Type", value: ct))
+                    }
+                    let js = renderResponseScript(
+                        setHeaders: headers,
+                        removeHeaders: rule.responseHeaderRemove,
+                        statusOverride: rule.statusOverride,
+                        bodyOverride: rule.responseBody,
+                        bodyReplacements: activeRespReps,
+                        includeBody: true
+                    )
+                    scripts.append(QXScriptFile(filename: filename, kind: .responseRewrite, content: js, description: "修改响应头、状态码与响应正文"))
+                    rewrites.append(QXRewriteRule(
+                        urlRegex: urlRegex,
+                        action: .scriptResponseBody,
+                        scriptFilename: filename,
+                        reason: "按本地规则改写响应"
+                    ))
+                }
+            } else if hasRespHeadersOrStatus {
+                let filename = "flowkit_rule_\(slug)_resp_hdr.js"
+                let js = renderResponseScript(
+                    setHeaders: rule.responseHeaderSet,
+                    removeHeaders: rule.responseHeaderRemove,
+                    statusOverride: rule.statusOverride,
+                    bodyOverride: nil,
+                    bodyReplacements: [],
+                    includeBody: false
+                )
+                scripts.append(QXScriptFile(filename: filename, kind: .responseHeaderRewrite, content: js, description: "修改响应头与状态码"))
+                rewrites.append(QXRewriteRule(
+                    urlRegex: urlRegex,
+                    action: .scriptResponseHeader,
+                    scriptFilename: filename,
+                    reason: "按本地规则修改响应头/状态码"
+                ))
+            }
+        }
+
+        guard !rewrites.isEmpty else { return nil }
+        let title = rule.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bundle = QXRuleBundle(
+            name: title.isEmpty ? "自定义改包规则" : title,
+            category: .rewrite,
+            summary: rule.naturalLanguageSummary,
+            filters: [],
+            rewrites: rewrites,
+            hostnames: hostnames,
+            scripts: scripts,
+            tasks: [],
+            trialEnabled: false
+        )
+        return QXValidator.normalize(bundle)
+    }
+
+    private static func buildQXMatcher(for rule: RewriteRule) -> (urlRegex: String, hostnames: [String]) {
+        let rawHost = rule.hostPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawPath = rule.pathPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let hostRegex: String
+        var hostnames: [String] = []
+        if rawHost.isEmpty || rawHost == "*" {
+            hostRegex = #"[^/]+"#
+        } else if rule.useRegex {
+            let stripped = rawHost.trimmingCharacters(in: CharacterSet(charactersIn: "^$"))
+            hostRegex = stripped.isEmpty ? #"[^/]+"# : stripped
+            let unescaped = stripped.replacingOccurrences(of: #"\."#, with: ".").replacingOccurrences(of: #"\-"#, with: "-")
+            let regexMeta = CharacterSet(charactersIn: "()[]{}|+?\\")
+            if unescaped.contains("."), unescaped.rangeOfCharacter(from: regexMeta) == nil {
+                hostnames.append(unescaped.lowercased())
+            }
+        } else {
+            hostRegex = globToRegex(rawHost, wildcard: #"[^/]*"#, single: #"[^/]"#)
+            if rawHost.contains(".") {
+                hostnames.append(rawHost.lowercased())
+            }
+        }
+
+        let pathRegex: String
+        if rawPath.isEmpty || rawPath == "*" {
+            pathRegex = #"(/.*)?"#
+        } else if rule.useRegex {
+            let stripped = rawPath.hasPrefix("^") ? String(rawPath.dropFirst()) : rawPath
+            pathRegex = stripped.hasPrefix("/") ? stripped : "/\(stripped)"
+        } else {
+            let normalizedPath = rawPath.hasPrefix("/") ? rawPath : "/\(rawPath)"
+            let converted = globToRegex(normalizedPath, wildcard: ".*", single: ".")
+            pathRegex = converted.hasSuffix(".*") ? converted : "\(converted)(\\?.*)?$"
+        }
+
+        return ("^https?://\(hostRegex)\(pathRegex)", hostnames)
+    }
+
+    private static func globToRegex(_ pattern: String, wildcard: String, single: String) -> String {
+        var out = ""
+        for ch in pattern {
+            switch ch {
+            case "*": out += wildcard
+            case "?": out += single
+            case ".", "+", "(", ")", "[", "]", "{", "}", "^", "$", "|", "\\":
+                out += "\\\(ch)"
+            default:
+                out.append(ch)
+            }
+        }
+        return out
+    }
+
+    private static func jsLiteral(_ value: Any) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: [value], options: [.withoutEscapingSlashes]),
+              let raw = String(data: data, encoding: .utf8),
+              raw.count >= 2 else {
+            return "null"
+        }
+        return String(raw.dropFirst().dropLast())
+    }
+
+    private static func renderRequestHeaderScript(
+        setHeaders: [Header],
+        removeHeaders: [String],
+        setQuery: [Header],
+        removeQuery: [String]
+    ) -> String {
+        let setPairs = setHeaders.map { ["name": $0.name, "value": $0.value] }
+        let removeLower = removeHeaders.map { $0.lowercased() }
+        let querySetPairs = setQuery.map { ["name": $0.name, "value": $0.value] }
+        let queryRemoveLower = removeQuery.map { $0.lowercased() }
+
+        var lines: [String] = [
+            "// 由 Flowkit 本地改包规则自动生成（script-request-header）",
+            "const removeHeaders = \(jsLiteral(removeLower));",
+            "const setHeaders = \(jsLiteral(setPairs));",
+            "const headers = Object.assign({}, ($request && $request.headers) || {});",
+            "Object.keys(headers).forEach(function (k) {",
+            "  if (removeHeaders.indexOf(k.toLowerCase()) !== -1) delete headers[k];",
+            "});",
+            "setHeaders.forEach(function (item) {",
+            "  const target = item.name.toLowerCase();",
+            "  Object.keys(headers).forEach(function (k) {",
+            "    if (k.toLowerCase() === target) delete headers[k];",
+            "  });",
+            "  headers[item.name] = item.value;",
+            "});",
+        ]
+
+        if !setQuery.isEmpty || !removeQuery.isEmpty {
+            lines.append(contentsOf: [
+                "const removeQuery = \(jsLiteral(queryRemoveLower));",
+                "const setQuery = \(jsLiteral(querySetPairs));",
+                "let out = { headers: headers };",
+                "if ($request && typeof $request.path === 'string') {",
+                "  const qIdx = $request.path.indexOf('?');",
+                "  const base = qIdx >= 0 ? $request.path.slice(0, qIdx) : $request.path;",
+                "  const rawQ = qIdx >= 0 ? $request.path.slice(qIdx + 1) : '';",
+                "  let pairs = rawQ ? rawQ.split('&').filter(Boolean).map(function (seg) {",
+                "    const eq = seg.indexOf('=');",
+                "    const k = decodeURIComponent(eq >= 0 ? seg.slice(0, eq) : seg);",
+                "    const v = decodeURIComponent(eq >= 0 ? seg.slice(eq + 1) : '');",
+                "    return [k, v];",
+                "  }) : [];",
+                "  pairs = pairs.filter(function (p) { return removeQuery.indexOf(p[0].toLowerCase()) === -1; });",
+                "  setQuery.forEach(function (item) {",
+                "    let updated = false;",
+                "    for (let i = 0; i < pairs.length; i++) {",
+                "      if (pairs[i][0] === item.name) { pairs[i][1] = item.value; updated = true; }",
+                "    }",
+                "    if (!updated) pairs.push([item.name, item.value]);",
+                "  });",
+                "  out.path = pairs.length ? (base + '?' + pairs.map(function (p) { return encodeURIComponent(p[0]) + '=' + encodeURIComponent(p[1]); }).join('&')) : base;",
+                "}",
+                "$done(out);",
+            ])
+        } else {
+            lines.append("$done({ headers: headers });")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func renderRequestBodyScript(bodyOverride: String?, bodyReplacements: [BodyReplacement]) -> String {
+        var lines: [String] = [
+            "// 由 Flowkit 本地改包规则自动生成（script-request-body）",
+            "let body = ($request && typeof $request.body === 'string') ? $request.body : '';",
+        ]
+        if let bodyOverride {
+            lines.append("body = \(jsLiteral(bodyOverride));")
+        } else {
+            let reps = bodyReplacements.map { ["find": $0.find, "replace": $0.replace, "regex": $0.regex] as [String: Any] }
+            lines.append("const replacements = \(jsLiteral(reps));")
+            lines.append("replacements.forEach(function (r) {")
+            lines.append("  if (!r.find) return;")
+            lines.append("  body = r.regex ? body.replace(new RegExp(r.find, 'g'), r.replace) : body.split(r.find).join(r.replace);")
+            lines.append("});")
+        }
+        lines.append("$done({ body: body });")
+        return lines.joined(separator: "\n")
+    }
+
+    private static func renderResponseScript(
+        setHeaders: [Header],
+        removeHeaders: [String],
+        statusOverride: Int?,
+        bodyOverride: String?,
+        bodyReplacements: [BodyReplacement],
+        includeBody: Bool
+    ) -> String {
+        let setPairs = setHeaders.map { ["name": $0.name, "value": $0.value] }
+        let removeLower = removeHeaders.map { $0.lowercased() }
+        let phaseLabel = includeBody ? "script-response-body" : "script-response-header"
+        var lines: [String] = [
+            "// 由 Flowkit 本地改包规则自动生成（\(phaseLabel)）",
+            "const out = {};",
+        ]
+        if !setHeaders.isEmpty || !removeHeaders.isEmpty {
+            lines.append(contentsOf: [
+                "const removeHeaders = \(jsLiteral(removeLower));",
+                "const setHeaders = \(jsLiteral(setPairs));",
+                "const headers = Object.assign({}, ($response && $response.headers) || {});",
+                "Object.keys(headers).forEach(function (k) {",
+                "  if (removeHeaders.indexOf(k.toLowerCase()) !== -1) delete headers[k];",
+                "});",
+                "setHeaders.forEach(function (item) {",
+                "  const target = item.name.toLowerCase();",
+                "  Object.keys(headers).forEach(function (k) {",
+                "    if (k.toLowerCase() === target) delete headers[k];",
+                "  });",
+                "  headers[item.name] = item.value;",
+                "});",
+                "out.headers = headers;",
+            ])
+        }
+        if let code = statusOverride {
+            lines.append("out.status = \(jsLiteral("HTTP/1.1 \(code) OK"));")
+        }
+        if includeBody {
+            lines.append("let body = ($response && typeof $response.body === 'string') ? $response.body : '';")
+            if let bodyOverride {
+                lines.append("body = \(jsLiteral(bodyOverride));")
+            } else if !bodyReplacements.isEmpty {
+                let reps = bodyReplacements.map { ["find": $0.find, "replace": $0.replace, "regex": $0.regex] as [String: Any] }
+                lines.append("const replacements = \(jsLiteral(reps));")
+                lines.append("replacements.forEach(function (r) {")
+                lines.append("  if (!r.find) return;")
+                lines.append("  body = r.regex ? body.replace(new RegExp(r.find, 'g'), r.replace) : body.split(r.find).join(r.replace);")
+                lines.append("});")
+            }
+            lines.append("out.body = body;")
+        }
+        lines.append("$done(out);")
+        return lines.joined(separator: "\n")
     }
 }

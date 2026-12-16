@@ -39,6 +39,8 @@ public struct EndpointBrief: Codable, Sendable, Equatable {
     public var params: [String: String]
     /// Request headers worth knowing (redacted, shortened); Cookie is listed by key name instead.
     public var headers: [String: String]
+    /// Response headers worth knowing (redacted, shortened), e.g. Cache-Control, CORS, CSP, Location, Set-Cookie.
+    public var responseHeaders: [String: String]
     public var cookieNames: [String]
     /// Plain-language hints: signatures, timestamps, how the endpoint authenticates.
     public var signals: [String]
@@ -192,11 +194,11 @@ extension TrafficAnalyzer {
             }
             return score
         case .rewrite, .general:
-            guard json else { return 0 }
-            var score = 30 + min(flows.count, 10)
+            var score = json ? (30 + min(flows.count, 10)) : (latest.statusCode != nil ? (15 + min(flows.count, 5)) : 0)
+            guard score > 0 else { return 0 }
             if latest.responseSize > 2000 { score += 10 }
             if adHost { score -= 25 }
-            return score
+            return max(1, score)
         case .routing:
             return 0
         }
@@ -207,6 +209,10 @@ extension TrafficAnalyzer {
     private static let noiseHeaders: Set<String> = [
         "host", "connection", "proxy-connection", "content-length", "accept", "accept-language", "accept-encoding",
         "cookie", "priority", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest",
+    ]
+
+    private static let noiseResponseHeaders: Set<String> = [
+        "content-length", "connection", "proxy-connection", "keep-alive", "transfer-encoding", "date",
     ]
 
     private static func describeEndpoint(_ flows: [Flow]) -> EndpointBrief {
@@ -235,6 +241,14 @@ extension TrafficAnalyzer {
             }
 
         let response = latest.responseFinal ?? latest.responseOriginal
+        var respHeaders: [String: String] = [:]
+        if let response {
+            for header in TrafficRedactor.redactHeaders(response.headers) {
+                let lower = header.name.lowercased()
+                guard !noiseResponseHeaders.contains(lower), respHeaders.count < 15 else { continue }
+                respHeaders[header.name] = header.value.count > 100 ? String(header.value.prefix(100)) + "…" : header.value
+            }
+        }
         let preview = Inspect.bodyText(response).map { raw -> String in
             let compact = TrafficRedactor.redactBodyText(raw, contentType: latest.contentType, pretty: false)
                 .replacingOccurrences(of: "\n", with: " ")
@@ -254,6 +268,7 @@ extension TrafficAnalyzer {
             bodyFormat: body.format,
             params: params,
             headers: headers,
+            responseHeaders: respHeaders,
             cookieNames: Array(cookieNames.prefix(30)),
             signals: signals(flows: flows),
             responsePreview: preview.flatMap { $0.isEmpty ? nil : $0 }
@@ -393,8 +408,9 @@ extension TrafficAnalyzer {
             ]
         case .rewrite:
             return [
-                "选要改的接口，用 flowkit_inspect_flow 看结构，写脚本后 flowkit_test_qx_script 试跑一次。",
-                "flowkit_save_qx_bundle 保存，flowkit_set_trial_mode 开启试跑让用户验证，确认后导出。",
+                "选要调试的接口，先看 brief 里的 headers/responseHeaders，必要时用 flowkit_inspect_flow 看细节。",
+                "若只需在 Flowkit 本机代理实时改请求头/响应头/参数/状态码或返回 Mock，直接调用 flowkit_save_rewrite_rule（无需写 JS）。",
+                "若需要导出到 Quantumult X，按需写 request-header/response-header/script-response-header/script-response-body 并用 flowkit_test_qx_script 试跑，再 flowkit_save_qx_bundle + flowkit_set_trial_mode 验证后导出。",
             ]
         case .general:
             return ["根据候选接口和 domains 给出规则建议，用户选定方向后再调用对应工具。"]
@@ -477,14 +493,16 @@ public enum AssistantPrompt {
         switch goal {
         case .checkin:
             lines.append("4. 写两个脚本：Cookie 脚本（script-request-header，监听签到接口的域名，用 $prefs 保存 Cookie 并 $notify 提示）和签到脚本（从 $prefs 读取，用 $task.fetch 签到，$notify 播报结果），绝不硬编码 Cookie 或 Token。各用 flowkit_test_qx_script 试跑一次，通过后直接 flowkit_save_qx_bundle（含每天早上 8 点的定时任务）并 flowkit_export_qx_bundle，再告诉我怎么首次获取 Cookie。")
-        case .adblock, .rewrite:
+        case .adblock:
             lines.append("4. 规则或脚本用 flowkit_test_qx_script 试跑一次，通过后直接 flowkit_save_qx_bundle，再用 flowkit_set_trial_mode 开启本地试跑让我在手机上验证，我确认后再 flowkit_export_qx_bundle。")
+        case .rewrite:
+            lines.append("4. 如果只需在本机/联调代理上改请求头、响应头（如 CORS/Cache-Control/自定义 Header）、状态码或返回 Mock，直接调用 flowkit_save_rewrite_rule；如要导出 Quantumult X，则用 flowkit_test_qx_script（支持 script-response-header / script-request-header / script-response-body）试跑通过后 flowkit_save_qx_bundle 并开启本地试跑验证。")
         case .routing:
             lines.append("4. 直接 flowkit_save_qx_bundle 保存分流方案（每条规则写白话理由），列出汇总给我确认后再 flowkit_export_qx_bundle。")
         case .general:
             lines.append("4. 先给我两三条可落地的建议，我选定后再调用对应工具。")
         }
-        lines.append("不需要先写长计划，直接做；全程用大白话跟我说明。")
+        lines.append("请直接调用对应工具落地，并用简明中文跟我说明结果。")
         return lines.joined(separator: "\n")
     }
 }

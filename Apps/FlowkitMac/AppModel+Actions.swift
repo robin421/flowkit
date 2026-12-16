@@ -9,8 +9,9 @@ enum RulesCategory: Hashable {
 }
 
 enum RuleTemplate: String, CaseIterable, Identifiable {
-    case rewriteReplaceJSON
+    case rewriteResponseHeader
     case rewriteAddHeader
+    case rewriteReplaceJSON
     case rewriteMock500
     case mapLocalJSON
     case mapLocalFile
@@ -21,7 +22,7 @@ enum RuleTemplate: String, CaseIterable, Identifiable {
 
     var kind: RuleKind {
         switch self {
-        case .rewriteReplaceJSON, .rewriteAddHeader, .rewriteMock500: return .rewrite
+        case .rewriteResponseHeader, .rewriteReplaceJSON, .rewriteAddHeader, .rewriteMock500: return .rewrite
         case .mapLocalJSON, .mapLocalFile: return .mapLocal
         case .mapRemoteLocalhost: return .mapRemote
         case .breakpointResponse: return .breakpoint
@@ -30,6 +31,7 @@ enum RuleTemplate: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .rewriteResponseHeader: return "修改响应头（CORS / 禁缓存）"
         case .rewriteReplaceJSON: return "替换响应 JSON 字段"
         case .rewriteAddHeader: return "追加调试请求头"
         case .rewriteMock500: return "模拟 500 服务端报错"
@@ -42,7 +44,8 @@ enum RuleTemplate: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .rewriteReplaceJSON: return "把接口里的字段值替换掉，快速测会员或开关态"
+        case .rewriteResponseHeader: return "追加跨域响应头或禁用浏览器与客户端响应缓存"
+        case .rewriteReplaceJSON: return "替换接口返回字段，验证前端空状态或功能开关"
         case .rewriteAddHeader: return "为匹配请求自动注入 X-Debug 等自定义 Header"
         case .rewriteMock500: return "强制把响应状态码改为 500，验证前端容错界面"
         case .mapLocalJSON: return "不连服务器，直接返回自定义的 200 JSON 假数据"
@@ -54,6 +57,7 @@ enum RuleTemplate: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .rewriteResponseHeader: return "arrow.down.doc"
         case .rewriteReplaceJSON: return "curlybraces"
         case .rewriteAddHeader: return "tag"
         case .rewriteMock500: return "exclamationmark.triangle"
@@ -277,13 +281,25 @@ extension AppModel {
     func addRule(from template: RuleTemplate) {
         var rule: RewriteRule
         switch template {
+        case .rewriteResponseHeader:
+            rule = RewriteRule(
+                kind: .rewrite,
+                name: "修改响应头（CORS / 禁缓存）",
+                hostPattern: "*.example.com",
+                pathPattern: "/api/*",
+                responseHeaderSet: [
+                    Header(name: "Access-Control-Allow-Origin", value: "*"),
+                    Header(name: "Cache-Control", value: "no-store"),
+                ],
+                responseHeaderRemove: ["ETag"]
+            )
         case .rewriteReplaceJSON:
             rule = RewriteRule(
                 kind: .rewrite,
                 name: "替换响应 JSON 字段",
                 hostPattern: "*.example.com",
                 pathPattern: "/api/*",
-                responseBodyReplacements: [BodyReplacement(find: "\"vip\":false", replace: "\"vip\":true")]
+                responseBodyReplacements: [BodyReplacement(find: "\"feature_enabled\":false", replace: "\"feature_enabled\":true")]
             )
         case .rewriteAddHeader:
             rule = RewriteRule(
@@ -445,6 +461,90 @@ extension AppModel {
         selectedRuleID = rule.id
         rulesCategory = .kind(.rewrite)
         pushRuntime()
+        return rule.id
+    }
+
+    /// Creates or merges into an existing rewrite rule for `flow.host + flow.pathOnly`
+    /// with pre-filled request/response header edits, then opens Rules workspace directly.
+    @discardableResult
+    func addOrUpdateHeaderRewrite(
+        for flow: Flow,
+        response: Bool,
+        setHeaders: [Header] = [],
+        removeNames: [String] = []
+    ) -> UUID {
+        let idx = rules.firstIndex {
+            $0.bundleID == nil && $0.kind == .rewrite && !$0.useRegex
+                && $0.hostPattern == flow.host && $0.pathPattern == flow.pathOnly
+        }
+        var rule = idx.map { rules[$0] }
+            ?? ruleBase(for: flow, kind: .rewrite, name: "改\(response ? "响应" : "请求")头 \(flow.host)\(flow.pathOnly)")
+        rule.enabled = true
+
+        if response {
+            for h in setHeaders {
+                rule.responseHeaderSet.removeAll { $0.name.caseInsensitiveCompare(h.name) == .orderedSame }
+                rule.responseHeaderSet.append(h)
+            }
+            for name in removeNames where !rule.responseHeaderRemove.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+                rule.responseHeaderRemove.append(name)
+            }
+        } else {
+            for h in setHeaders {
+                rule.requestHeaderSet.removeAll { $0.name.caseInsensitiveCompare(h.name) == .orderedSame }
+                rule.requestHeaderSet.append(h)
+            }
+            for name in removeNames where !rule.requestHeaderRemove.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+                rule.requestHeaderRemove.append(name)
+            }
+        }
+
+        if let idx {
+            rules[idx] = rule
+        } else {
+            rules.append(rule)
+        }
+        selectedRuleID = rule.id
+        rulesCategory = .kind(.rewrite)
+        pushRuntime()
+        navigate(.rules)
+        let side = response ? "响应头" : "请求头"
+        statusMessage = "已填入\(side)改写规则「\(rule.name)」，可直接修改值并立即生效"
+        return rule.id
+    }
+
+    @discardableResult
+    func addOrUpdateQueryRewrite(
+        for flow: Flow,
+        setParams: [Header] = [],
+        removeNames: [String] = []
+    ) -> UUID {
+        let idx = rules.firstIndex {
+            $0.bundleID == nil && $0.kind == .rewrite && !$0.useRegex
+                && $0.hostPattern == flow.host && $0.pathPattern == flow.pathOnly
+        }
+        var rule = idx.map { rules[$0] }
+            ?? ruleBase(for: flow, kind: .rewrite, name: "改参数 \(flow.host)\(flow.pathOnly)")
+        rule.enabled = true
+
+        for p in setParams {
+            rule.queryParamSet.removeAll { $0.name == p.name }
+            rule.queryParamSet.append(p)
+        }
+        for name in removeNames where !rule.queryParamRemove.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+            rule.queryParamRemove.append(name)
+        }
+
+        if let idx {
+            rules[idx] = rule
+        } else {
+            rules.append(rule)
+        }
+        selectedRuleID = rule.id
+        rulesCategory = .kind(.rewrite)
+        pushRuntime()
+        navigate(.rules)
+        statusMessage = "已填入 URL 参数改写规则「\(rule.name)」，可直接修改值并立即生效"
         return rule.id
     }
 

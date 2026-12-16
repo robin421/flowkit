@@ -183,6 +183,12 @@ struct OverviewHeader: View {
                 .tint(FlowColors.teal)
                 .help("用当前响应生成本地 Map Local Mock 规则，修改文件即可生效")
             Button {
+                model.addRewrite(for: flow)
+                model.navigate(.rules)
+            } label: { Label("改头/重写", systemImage: "slider.horizontal.3") }
+                .buttonStyle(.bordered)
+                .help("基于此请求新建改请求头、响应头、参数或正文的重写规则（无需 AI）")
+            Button {
                 Task { await model.quickReplay(flow) }
             } label: { Label("重放", systemImage: "arrow.clockwise") }
                 .buttonStyle(.bordered)
@@ -326,8 +332,46 @@ struct MessagePanel: View {
                     ContentUnavailableView(flow.phase == .active || flow.phase == .waitingBreakpoint ? "等待响应…" : "没有响应", systemImage: "arrow.down.doc")
                 } else {
                     switch effectiveTab {
-                    case .headers: KeyValueTable(rows: Inspect.headers(message), empty: "没有头部")
-                    case .query: KeyValueTable(rows: Inspect.query(path), empty: "URL 没有参数")
+                    case .headers:
+                        KeyValueTable(
+                            rows: Inspect.headers(message),
+                            empty: "没有头部",
+                            rewriteTitle: response ? "改写此响应头…" : "改写此请求头…",
+                            removeTitle: response ? "删除此响应头…" : "删除此请求头…",
+                            onRewrite: { chosen in
+                                model.addOrUpdateHeaderRewrite(
+                                    for: flow,
+                                    response: response,
+                                    setHeaders: chosen.map { Header(name: $0.name, value: $0.value) }
+                                )
+                            },
+                            onRemove: { chosen in
+                                model.addOrUpdateHeaderRewrite(
+                                    for: flow,
+                                    response: response,
+                                    removeNames: chosen.map(\.name)
+                                )
+                            }
+                        )
+                    case .query:
+                        KeyValueTable(
+                            rows: Inspect.query(path),
+                            empty: "URL 没有参数",
+                            rewriteTitle: "改写此 URL 参数…",
+                            removeTitle: "删除此 URL 参数…",
+                            onRewrite: { chosen in
+                                model.addOrUpdateQueryRewrite(
+                                    for: flow,
+                                    setParams: chosen.map { Header(name: $0.name, value: $0.value) }
+                                )
+                            },
+                            onRemove: { chosen in
+                                model.addOrUpdateQueryRewrite(
+                                    for: flow,
+                                    removeNames: chosen.map(\.name)
+                                )
+                            }
+                        )
                     case .cookies: KeyValueTable(rows: cookies, empty: "没有 Cookie")
                     case .form: KeyValueTable(rows: Inspect.form(message), empty: "不是表单")
                     case .body: MessageBodyView(message: message, fileName: fileStem)

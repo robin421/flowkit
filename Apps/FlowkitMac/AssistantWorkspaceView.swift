@@ -461,6 +461,8 @@ struct AssistantWorkspaceView: View {
                     }
                 }
 
+                ChangeableExplainerCard()
+
                 // Quick overview of recent captured domains even before AI creates a bundle
                 if !model.recentAssistantDomains.isEmpty {
                     InsetGroupedCard(padding: 16) {
@@ -935,7 +937,15 @@ struct AssistantWorkspaceView: View {
                                         .background(FlowColors.indigo.opacity(0.12), in: Capsule())
                                     Spacer()
                                     Button("沙盒自测") {
-                                        let phase: QXScriptPhase = script.kind == .requestHeaderCapture ? .requestHeader : .responseBody
+                                        let linkedPhase = bundle.rewrites.first(where: { $0.scriptFilename == script.filename })?.action.scriptPhase
+                                        let fallbackPhase: QXScriptPhase = {
+                                            switch script.kind {
+                                            case .requestHeaderCapture, .requestRewrite: return .requestHeader
+                                            case .responseHeaderRewrite: return .responseHeader
+                                            case .responseRewrite, .checkinTask: return .responseBody
+                                            }
+                                        }()
+                                        let phase = linkedPhase ?? fallbackPhase
                                         let res = model.testQXScript(script: script.content, phase: phase, flowID: model.flows.first?.id)
                                         scriptTestResults[script.id] = res
                                     }
@@ -960,11 +970,12 @@ struct AssistantWorkspaceView: View {
                                 }
 
                                 if let test = scriptTestResults[script.id] {
+                                    let hdrNote = (test.modifiedHeaders.map { $0.isEmpty ? "" : "，已改写 \($0.count) 个头部" }) ?? ""
                                     HStack(spacing: 6) {
                                         Image(systemName: test.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
                                             .foregroundStyle(test.ok ? FlowColors.green : FlowColors.red)
                                         Text(test.ok
-                                            ? "语法与沙盒运行正常（耗时 \(Int(test.durationMs.rounded()))ms，\(test.doneCalled ? "已调用 $done" : "未触发 $done")）"
+                                            ? "语法与沙盒运行正常（耗时 \(Int(test.durationMs.rounded()))ms，\(test.doneCalled ? "已调用 $done" : "未触发 $done")\(hdrNote)）"
                                             : "运行报错：\(test.error ?? "未知错误")")
                                             .font(.system(size: 11.5))
                                             .foregroundStyle(test.ok ? FlowColors.green : FlowColors.red)

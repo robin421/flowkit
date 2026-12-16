@@ -14,16 +14,14 @@ final class FlowkitMCPServer {
     }()
 
     private let serverInstructions = """
-    Flowkit is a macOS/iPhone HTTP(S) capture proxy & Quantumult X rule workshop designed for non-technical users.
-    Preferred workflow when helping a user with ad-blocking, domain routing, request/response rewriting, or auto check-in scripts:
-    1. If the user names a recording (or just finished one), call `flowkit_get_recording_brief` FIRST: one call returns the ranked candidate endpoints with parameter names, redacted values, cookie key names and signature hints. Do not list every domain or search every flow before that.
+    Flowkit is a local macOS/iOS/Android HTTP(S) debugging proxy & Quantumult X rule workbench (comparable to Charles, Proxyman, and Chrome DevTools Local Overrides) for inspecting and debugging network traffic on devices authorized by the user.
+    Preferred workflow when helping a user with HTTP header/request/response debugging (such as CORS headers, Cache-Control, CSP, custom debug headers, error status simulation, API mocking), ad/tracker filtering, domain routing, or user-owned check-in automation:
+    1. If the user names a recording (or just finished one), call `flowkit_get_recording_brief` FIRST: one call returns ranked candidate endpoints with request/response headers, parameter names, redacted values, cookie key names, and hints. Do not list every domain or search every flow before that.
     2. Only when there is no recording yet: call `flowkit_get_status`, then `flowkit_start_recording` and ask the user to reproduce the actions; `flowkit_stop_recording` returns the same brief.
     3. Call `flowkit_inspect_flow` for at most the 1-2 most likely flows (keep `redacted: true`). Use `flowkit_list_domains` / `flowkit_search_flows` / `flowkit_probe_domains` only when the brief is not enough.
-    4. If an endpoint carries a signature parameter whose algorithm cannot be derived from the captured traffic, STOP and ask the user before searching the web or reverse engineering it.
-    5. Before saving any Quantumult X JS script, test it once with `flowkit_test_qx_script` (sandbox globals: $request, $response, $prefs, $notify, $task.fetch, $done, console.log; $task.fetch is recorded, never sent, and answers with the captured response of `flow_id`).
-    6. Save rules via `flowkit_save_qx_bundle` with clear plain-Chinese `summary` and per-rule `reason`, then enable live sandbox trial via `flowkit_set_trial_mode` so the user can refresh their phone app to verify immediately.
-    7. Once verified (or requested), call `flowkit_export_qx_bundle` to safely sync `flowkit_*.js` scripts into Quantumult X iCloud Scripts and produce standard Quantumult X snippets (auto-including `hostname = ...`), a one-tap `quantumult-x://` link (per-policy `force-policy` + `update-interval=-1` offline cache), AND `mobileImportURL` (`http://<MacIP>:<Port>/qx/import/<UUID>`) that the user can open on iPhone Safari/Camera to auto-add directly into Quantumult X.
-    8. Security & ethics: NEVER hardcode real Cookies, Authorization headers, or tokens in scripts (always use `$prefs.setValueForKey` / `$prefs.valueForKey`), and NEVER modify Quantumult X `.conf` files directly. If the user explicitly asks for routing-only without ad-blocking, pass `exclude_ads_and_trackers: true` to `flowkit_list_domains` and omit `reject` rules.
+    4. For local Mac/phone HTTP debugging (modifying request/response headers like Access-Control-Allow-Origin, Cache-Control, X-Debug-*, URL query params, HTTP status codes, or local mock responses), prefer `flowkit_save_rewrite_rule` directly (no JS script needed; takes effect immediately in Flowkit's proxy and stays visually editable in Flowkit's Rules workspace).
+    5. When the user wants a Quantumult X rule bundle (filters, header/body rewrites, or JS scripts), use `request-header` / `response-header` / `script-response-header` / `script-request-header` / `response-body` / `script-response-body`. Test any JS script once with `flowkit_test_qx_script` (sandbox globals: $request, $response, $prefs, $notify, $task.fetch, $done, console.log), then save via `flowkit_save_qx_bundle`, enable live trial via `flowkit_set_trial_mode`, and export via `flowkit_export_qx_bundle` when confirmed.
+    6. Security & ethics: NEVER hardcode personal Cookies, Authorization headers, or tokens in scripts (always use `$prefs.setValueForKey` / `$prefs.valueForKey`), NEVER modify Quantumult X `.conf` files directly, and NEVER generate rules or scripts designed to forge credentials or bypass authentication, paywalls, or cryptographic signatures. If an endpoint carries a signature parameter whose algorithm cannot be derived from captured traffic, stop and inform the user. If the user asks for routing-only without ad-blocking, pass `exclude_ads_and_trackers: true` to `flowkit_list_domains` and omit `reject` rules.
     """
 
     func run() {
@@ -175,8 +173,12 @@ final class FlowkitMCPServer {
         let method = (arguments["sample_method"] as? String) ?? "GET"
         let respBody = (arguments["sample_response_body"] as? String) ?? "{}"
         let reqBody = (arguments["sample_request_body"] as? String) ?? ""
-        let reqHeadersMap = (arguments["sample_request_headers"] as? [String: String]) ?? [:]
-        let reqHeaders = reqHeadersMap.map { Header(name: $0.key, value: $0.value) }
+        let respStatus = (arguments["sample_response_status"] as? Int) ?? 200
+        let reqHeaders = parseSampleHeaders(arguments["sample_request_headers"])
+        let parsedRespHeaders = parseSampleHeaders(arguments["sample_response_headers"])
+        let respHeaders = parsedRespHeaders.isEmpty
+            ? [Header(name: "Content-Type", value: "application/json")]
+            : parsedRespHeaders
 
         let result = QXScriptEngine.run(
             script: script,
@@ -185,8 +187,8 @@ final class FlowkitMCPServer {
             method: method,
             requestHeaders: reqHeaders,
             requestBody: reqBody,
-            responseStatus: 200,
-            responseHeaders: [Header(name: "Content-Type", value: "application/json")],
+            responseStatus: respStatus,
+            responseHeaders: respHeaders,
             responseBody: respBody,
             mockFetchBody: (arguments["mock_fetch_body"] as? String) ?? respBody
         )
@@ -196,6 +198,7 @@ final class FlowkitMCPServer {
             "error": result.error as Any,
             "doneCalled": result.doneCalled,
             "modifiedBody": result.modifiedBody as Any,
+            "modifiedHeaders": result.modifiedHeaders?.map { ["name": $0.name, "value": $0.value] } as Any,
             "modifiedStatus": result.modifiedStatus as Any,
             "consoleLogs": result.consoleLogs,
             "notifications": result.notifications.map { ["title": $0.title, "subtitle": $0.subtitle, "message": $0.message] },
@@ -205,6 +208,20 @@ final class FlowkitMCPServer {
             "securityWarnings": secretIssues,
         ]
         return toolTextResult(jsonObject: dict, isError: !result.ok)
+    }
+
+    private func parseSampleHeaders(_ raw: Any?) -> [Header] {
+        if let map = raw as? [String: String] {
+            return map.keys.sorted().map { Header(name: $0, value: map[$0] ?? "") }
+        }
+        if let list = raw as? [[String: Any]] {
+            return list.compactMap { item in
+                guard let name = item["name"] as? String, !name.isEmpty else { return nil }
+                let value = (item["value"] as? String) ?? "\(item["value"] ?? "")"
+                return Header(name: name, value: value)
+            }
+        }
+        return []
     }
 
     private func callBridge(bridge: MCPBridgeInfo, route: String, payload: [String: Any]) -> Result<Data, Error> {
@@ -272,7 +289,7 @@ final class FlowkitMCPServer {
         fflush(stdout)
     }
 
-    // MARK: - Tool Schemas (12 Tools)
+    // MARK: - Tool Schemas (15 Tools)
 
     private func toolDefinitions() -> [[String: Any]] {
         [
@@ -379,14 +396,19 @@ final class FlowkitMCPServer {
             ],
             [
                 "name": "flowkit_test_qx_script",
-                "description": "使用 Flowkit 内置 JavaScriptCore 沙盒试跑 Quantumult X JS 脚本，校验语法、运行结果与是否存在硬编码凭证。沙盒提供 $request、$response、$prefs、$notify、$task.fetch、$done、console.log。$task.fetch 不发真实请求：结果的 fetchCalls 记录脚本会发出的请求，返回值是 flow_id 那条抓包的真实响应（或 mock_fetch_body）。签到脚本可以直接这样验证。",
+                "description": "使用 Flowkit 内置 JavaScriptCore 沙盒试跑 Quantumult X JS 脚本（支持 script-response-header / script-response-body / script-request-header / script-request-body），校验语法、modifiedHeaders/modifiedBody/modifiedStatus 输出与是否存在硬编码凭证。沙盒提供 $request、$response、$prefs、$notify、$task.fetch、$done、console.log。",
                 "inputSchema": [
                     "type": "object",
                     "properties": [
                         "script_content": ["type": "string", "description": "完整的 Quantumult X JS 脚本代码"],
-                        "phase": ["type": "string", "enum": ["script-response-body", "script-request-header", "script-request-body"], "description": "脚本执行阶段"],
+                        "phase": ["type": "string", "enum": ["script-response-body", "script-response-header", "script-request-header", "script-request-body"], "description": "脚本执行阶段"],
                         "flow_id": ["type": "string", "description": "可选：用指定真实抓包记录试跑（推荐）"],
                         "sample_url": ["type": "string", "description": "无 flow_id 时的测试 URL"],
+                        "sample_method": ["type": "string", "description": "无 flow_id 时的 HTTP 方法（默认 GET）"],
+                        "sample_request_headers": ["type": "object", "description": "无 flow_id 时的模拟请求头键值对"],
+                        "sample_request_body": ["type": "string", "description": "无 flow_id 时的模拟请求正文"],
+                        "sample_response_status": ["type": "integer", "description": "无 flow_id 时的模拟响应状态码（默认 200）"],
+                        "sample_response_headers": ["type": "object", "description": "无 flow_id 时的模拟响应头键值对"],
                         "sample_response_body": ["type": "string", "description": "无 flow_id 时的模拟响应正文"],
                         "mock_fetch_body": ["type": "string", "description": "可选：$task.fetch 返回的响应正文（默认用 flow_id 那条抓包的响应）"],
                     ],
@@ -395,14 +417,14 @@ final class FlowkitMCPServer {
             ],
             [
                 "name": "flowkit_save_qx_bundle",
-                "description": "保存或更新一套 Quantumult X 规则包（分流 filters / 重写 rewrites / hostname / JS scripts / 定时签到 tasks），自动校验正则、JS 语法与安全护栏，并实时同步展示在 Flowkit Mac 界面。",
+                "description": "保存或更新一套 Quantumult X 规则包（分流 filters / 重写 rewrites 含 request-header、response-header、script-response-header 等 / hostname / JS scripts / 定时签到 tasks），自动校验正则、JS 语法与安全护栏，并实时同步展示在 Flowkit Mac 界面。",
                 "inputSchema": [
                     "type": "object",
                     "properties": [
                         "id": ["type": "string", "description": "可选：更新已有规则包时传入 UUID"],
-                        "name": ["type": "string", "description": "规则包名称，如“小红书去广告”"],
+                        "name": ["type": "string", "description": "规则包名称，如“本地接口 CORS 调试”或“去广告规则”"],
                         "category": ["type": "string", "enum": ["adblock", "routing", "rewrite", "checkin", "mixed"]],
-                        "summary": ["type": "string", "description": "给非技术用户看的通俗大白话说明"],
+                        "summary": ["type": "string", "description": "简明中文说明"],
                         "filters": [
                             "type": "array",
                             "description": "Quantumult X 分流规则列表",
@@ -421,12 +443,12 @@ final class FlowkitMCPServer {
                         ],
                         "rewrites": [
                             "type": "array",
-                            "description": "Quantumult X 重写规则列表",
+                            "description": "Quantumult X 重写规则列表（支持正则改头 request-header/response-header 与 JS 改头 script-request-header/script-response-header）",
                             "items": [
                                 "type": "object",
                                 "properties": [
                                     "urlRegex": ["type": "string"],
-                                    "action": ["type": "string", "enum": ["reject", "reject-200", "reject-img", "reject-dict", "reject-array", "response-body", "script-response-body", "script-request-header", "script-request-body", "302"]],
+                                    "action": ["type": "string", "enum": ["reject", "reject-200", "reject-img", "reject-dict", "reject-array", "request-header", "response-header", "response-body", "script-request-header", "script-request-body", "script-response-header", "script-response-body", "302"]],
                                     "scriptFilename": ["type": "string"],
                                     "replacementRegex": ["type": "string"],
                                     "replacementValue": ["type": "string"],
@@ -444,7 +466,7 @@ final class FlowkitMCPServer {
                                 "type": "object",
                                 "properties": [
                                     "filename": ["type": "string"],
-                                    "kind": ["type": "string", "enum": ["responseRewrite", "requestHeaderCapture", "checkinTask"]],
+                                    "kind": ["type": "string", "enum": ["responseRewrite", "responseHeaderRewrite", "requestRewrite", "requestHeaderCapture", "checkinTask"]],
                                     "content": ["type": "string"],
                                     "description": ["type": "string"],
                                 ],
@@ -505,6 +527,118 @@ final class FlowkitMCPServer {
                     "required": ["bundle_id"],
                 ],
             ],
+            [
+                "name": "flowkit_list_rewrite_rules",
+                "description": "列出 Flowkit 本机调试代理中的原生改包规则（重写请求/响应头、URL 参数、状态码、正文替换、Map Local、Map Remote、断点），用于查看当前已生效的本地 HTTP 调试配置。",
+                "inputSchema": [
+                    "type": "object",
+                    "properties": [:] as [String: Any],
+                ],
+            ],
+            [
+                "name": "flowkit_save_rewrite_rule",
+                "description": "直接在本机 Flowkit 调试代理中新建或更新一条原生改包规则（无需写 JS 脚本）：支持修改/删除请求头、响应头（如 CORS、Cache-Control、自定义调试头）、URL 参数、HTTP 状态码、请求/响应正文替换、Map Local 本地 Mock 或 Map Remote 转发，并同步到「改包规则」界面。",
+                "inputSchema": [
+                    "type": "object",
+                    "properties": [
+                        "id": ["type": "string", "description": "可选：更新已有规则时传入 UUID"],
+                        "name": ["type": "string", "description": "规则名称，如“本地接口加 CORS 响应头”"],
+                        "kind": ["type": "string", "enum": ["rewrite", "mapLocal", "mapRemote", "breakpoint"], "description": "规则类型（默认 rewrite）"],
+                        "enabled": ["type": "boolean", "description": "是否启用（默认 true）"],
+                        "method": ["type": "string", "description": "可选：限定 HTTP 方法，如 GET / POST"],
+                        "hostPattern": ["type": "string", "description": "主机匹配（支持通配符 *.example.com，useRegex=true 时为正则）"],
+                        "pathPattern": ["type": "string", "description": "路径匹配（支持通配符 /api/*，useRegex=true 时为正则）"],
+                        "useRegex": ["type": "boolean", "description": "是否使用正则表达式匹配（默认 false）"],
+                        "statusMatch": ["type": "string", "description": "可选：仅处理匹配状态码的响应，如 200 或 4xx"],
+                        "statusOverride": ["type": "integer", "description": "可选：覆盖响应状态码，如 200 / 500"],
+                        "requestHeaderSet": [
+                            "type": "array",
+                            "description": "要新增或覆盖的请求头列表",
+                            "items": [
+                                "type": "object",
+                                "properties": [
+                                    "name": ["type": "string"],
+                                    "value": ["type": "string"],
+                                ],
+                                "required": ["name", "value"],
+                            ],
+                        ],
+                        "requestHeaderRemove": ["type": "array", "items": ["type": "string"], "description": "要删除的请求头名称列表"],
+                        "queryParamSet": [
+                            "type": "array",
+                            "description": "要新增或覆盖的 URL 查询参数列表",
+                            "items": [
+                                "type": "object",
+                                "properties": [
+                                    "name": ["type": "string"],
+                                    "value": ["type": "string"],
+                                ],
+                                "required": ["name", "value"],
+                            ],
+                        ],
+                        "queryParamRemove": ["type": "array", "items": ["type": "string"], "description": "要删除的 URL 查询参数名列表"],
+                        "requestBody": ["type": "string", "description": "可选：整段替换请求正文"],
+                        "requestContentType": ["type": "string", "description": "可选：替换请求正文时的 Content-Type"],
+                        "requestBodyReplacements": [
+                            "type": "array",
+                            "items": [
+                                "type": "object",
+                                "properties": [
+                                    "find": ["type": "string"],
+                                    "replace": ["type": "string"],
+                                    "regex": ["type": "boolean"],
+                                ],
+                                "required": ["find", "replace"],
+                            ],
+                        ],
+                        "responseHeaderSet": [
+                            "type": "array",
+                            "description": "要新增或覆盖的响应头列表（如 Access-Control-Allow-Origin、Cache-Control）",
+                            "items": [
+                                "type": "object",
+                                "properties": [
+                                    "name": ["type": "string"],
+                                    "value": ["type": "string"],
+                                ],
+                                "required": ["name", "value"],
+                            ],
+                        ],
+                        "responseHeaderRemove": ["type": "array", "items": ["type": "string"], "description": "要删除的响应头名称列表（如 ETag、X-Frame-Options）"],
+                        "responseBody": ["type": "string", "description": "可选：整段替换响应正文（或作为 mapLocal 响应内容）"],
+                        "responseContentType": ["type": "string", "description": "可选：响应 Content-Type"],
+                        "responseBodyReplacements": [
+                            "type": "array",
+                            "items": [
+                                "type": "object",
+                                "properties": [
+                                    "find": ["type": "string"],
+                                    "replace": ["type": "string"],
+                                    "regex": ["type": "boolean"],
+                                ],
+                                "required": ["find", "replace"],
+                            ],
+                        ],
+                        "remoteScheme": ["type": "string", "description": "mapRemote 目标协议，如 http / https"],
+                        "remoteHost": ["type": "string", "description": "mapRemote 目标主机，如 127.0.0.1"],
+                        "remotePort": ["type": "integer", "description": "mapRemote 目标端口，如 3000"],
+                        "remotePath": ["type": "string", "description": "mapRemote 目标路径前缀"],
+                        "breakOnRequest": ["type": "boolean", "description": "是否在请求处断点暂停"],
+                        "breakOnResponse": ["type": "boolean", "description": "是否在响应处断点暂停"],
+                    ],
+                    "required": ["name"],
+                ],
+            ],
+            [
+                "name": "flowkit_delete_rewrite_rule",
+                "description": "按 rule_id 删除一条 Flowkit 本机原生改包规则。",
+                "inputSchema": [
+                    "type": "object",
+                    "properties": [
+                        "rule_id": ["type": "string", "description": "待删除规则的 UUID"],
+                    ],
+                    "required": ["rule_id"],
+                ],
+            ],
         ]
     }
 
@@ -528,9 +662,9 @@ final class FlowkitMCPServer {
             ],
             [
                 "name": "rewrite_workflow",
-                "description": "用大白话修改目标接口的请求或响应（去弹窗/改字段），先在 Flowkit 本地沙盒和代理试跑验证再导出 Quantumult X",
+                "description": "在本机调试代理修改目标接口的请求头、响应头（如 CORS/Cache-Control/自定义 Header）、参数、状态码或正文，也可按需试跑并导出为 Quantumult X 重写规则",
                 "arguments": [
-                    ["name": "goal", "description": "想实现的改包目标", "required": false],
+                    ["name": "goal", "description": "想实现的调试或改写目标", "required": false],
                 ],
             ],
             [

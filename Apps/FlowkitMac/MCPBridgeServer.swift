@@ -293,6 +293,7 @@ final class MCPBridgeServer: @unchecked Sendable {
                 "doneCalled": runResult.doneCalled,
                 "modifiedBodyPreview": runResult.modifiedBody.map { String($0.prefix(4000)) } as Any,
                 "modifiedBodyLength": runResult.modifiedBody?.count as Any,
+                "modifiedHeaders": runResult.modifiedHeaders?.map { ["name": $0.name, "value": $0.value] } as Any,
                 "modifiedStatus": runResult.modifiedStatus as Any,
                 "consoleLogs": runResult.consoleLogs,
                 "notifications": runResult.notifications.map { ["title": $0.title, "subtitle": $0.subtitle, "message": $0.message] },
@@ -388,8 +389,193 @@ final class MCPBridgeServer: @unchecked Sendable {
                 return (422, Self.errorJSON(error.localizedDescription))
             }
 
+        case "/api/flowkit_list_rewrite_rules":
+            let list: [[String: Any]] = await MainActor.run {
+                model.rules.filter { $0.bundleID == nil }.map { r in
+                    [
+                        "id": r.id.uuidString,
+                        "name": r.name,
+                        "kind": r.kind.rawValue,
+                        "enabled": r.enabled,
+                        "method": r.method as Any,
+                        "hostPattern": r.hostPattern,
+                        "pathPattern": r.pathPattern,
+                        "useRegex": r.useRegex,
+                        "statusMatch": r.statusMatch,
+                        "statusOverride": r.statusOverride as Any,
+                        "requestHeaderSet": r.requestHeaderSet.map { ["name": $0.name, "value": $0.value] },
+                        "requestHeaderRemove": r.requestHeaderRemove,
+                        "queryParamSet": r.queryParamSet.map { ["name": $0.name, "value": $0.value] },
+                        "queryParamRemove": r.queryParamRemove,
+                        "responseHeaderSet": r.responseHeaderSet.map { ["name": $0.name, "value": $0.value] },
+                        "responseHeaderRemove": r.responseHeaderRemove,
+                        "hasRequestBodyOverride": r.requestBody != nil,
+                        "requestBodyReplacementCount": r.requestBodyReplacements.count,
+                        "hasResponseBodyOverride": r.responseBody != nil,
+                        "responseBodyReplacementCount": r.responseBodyReplacements.count,
+                        "localFilePath": r.localFilePath as Any,
+                        "remoteHost": r.remoteHost,
+                        "remotePort": r.remotePort as Any,
+                        "summary": r.naturalLanguageSummary,
+                    ]
+                }
+            }
+            return (200, Self.okJSON(["rules": list]))
+
+        case "/api/flowkit_save_rewrite_rule":
+            let existingID = (args["id"] as? String).flatMap(UUID.init(uuidString:))
+            let rawKind = (args["kind"] as? String) ?? RuleKind.rewrite.rawValue
+            guard let kind = RuleKind(rawValue: rawKind) else {
+                return (400, Self.errorJSON("不支持的规则类型 kind：\(rawKind)，可选 rewrite / mapLocal / mapRemote / breakpoint。"))
+            }
+            let name = (args["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !name.isEmpty else {
+                return (400, Self.errorJSON("规则名称 name 不能为空。"))
+            }
+            let enabled = (args["enabled"] as? Bool) ?? true
+            let method = (args["method"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            let hostPattern = (args["hostPattern"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let pathPattern = (args["pathPattern"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let useRegex = (args["useRegex"] as? Bool) ?? false
+            let statusMatch = (args["statusMatch"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let statusOverride = args["statusOverride"] as? Int
+            let reqHeaderSet = Self.parseHeaders(args["requestHeaderSet"])
+            let reqHeaderRemove = Self.parseStringArray(args["requestHeaderRemove"])
+            let querySet = Self.parseHeaders(args["queryParamSet"])
+            let queryRemove = Self.parseStringArray(args["queryParamRemove"])
+            let requestBody = args["requestBody"] as? String
+            let requestContentType = args["requestContentType"] as? String
+            let reqReps = Self.parseReplacements(args["requestBodyReplacements"])
+            let respHeaderSet = Self.parseHeaders(args["responseHeaderSet"])
+            let respHeaderRemove = Self.parseStringArray(args["responseHeaderRemove"])
+            let responseBody = args["responseBody"] as? String
+            let responseContentType = args["responseContentType"] as? String
+            let respReps = Self.parseReplacements(args["responseBodyReplacements"])
+            let remoteScheme = (args["remoteScheme"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let remoteHost = (args["remoteHost"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let remotePort = args["remotePort"] as? Int
+            let remotePath = (args["remotePath"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let breakOnRequest = (args["breakOnRequest"] as? Bool) ?? false
+            let breakOnResponse = (args["breakOnResponse"] as? Bool) ?? false
+
+            if useRegex {
+                if !hostPattern.isEmpty, (try? NSRegularExpression(pattern: hostPattern)) == nil {
+                    return (422, Self.errorJSON("hostPattern 正则表达式无效：\(hostPattern)"))
+                }
+                if !pathPattern.isEmpty, (try? NSRegularExpression(pattern: pathPattern)) == nil {
+                    return (422, Self.errorJSON("pathPattern 正则表达式无效：\(pathPattern)"))
+                }
+            }
+
+            let savedRule = RewriteRule(
+                id: existingID ?? UUID(),
+                enabled: enabled,
+                kind: kind,
+                name: name,
+                method: (method?.isEmpty == false) ? method : nil,
+                hostPattern: hostPattern,
+                pathPattern: pathPattern,
+                useRegex: useRegex,
+                statusMatch: statusMatch,
+                requestHeaderSet: reqHeaderSet,
+                requestHeaderRemove: reqHeaderRemove,
+                queryParamSet: querySet,
+                queryParamRemove: queryRemove,
+                requestBody: requestBody,
+                requestContentType: requestContentType,
+                requestBodyReplacements: reqReps,
+                responseHeaderSet: respHeaderSet,
+                responseHeaderRemove: respHeaderRemove,
+                responseBody: responseBody,
+                responseContentType: responseContentType,
+                responseBodyReplacements: respReps,
+                statusOverride: statusOverride,
+                breakOnRequest: breakOnRequest,
+                breakOnResponse: breakOnResponse,
+                remoteScheme: remoteScheme,
+                remoteHost: remoteHost,
+                remotePort: remotePort,
+                remotePath: remotePath
+            )
+
+            let proxyRunning: Bool = await MainActor.run {
+                if let idx = model.rules.firstIndex(where: { $0.id == savedRule.id && $0.bundleID == nil }) {
+                    model.rules[idx] = savedRule
+                } else {
+                    model.rules.append(savedRule)
+                }
+                model.selectedRuleID = savedRule.id
+                model.rulesCategory = .kind(savedRule.kind)
+                model.pushRuntime()
+                model.statusMessage = "已通过 MCP 保存本地改包规则「\(savedRule.name)」"
+                return model.running
+            }
+
+            return (200, Self.okJSON([
+                "rule_id": savedRule.id.uuidString,
+                "name": savedRule.name,
+                "kind": savedRule.kind.rawValue,
+                "enabled": savedRule.enabled,
+                "summary": savedRule.naturalLanguageSummary,
+                "proxyRunning": proxyRunning,
+                "message": proxyRunning
+                    ? "已保存并在 Flowkit 本机代理实时生效（可在「改包规则」页可视化微调或一键转为 Quantumult X 规则包）。"
+                    : "已保存到 Flowkit「改包规则」页，开启抓包代理后即刻生效。",
+            ]))
+
+        case "/api/flowkit_delete_rewrite_rule":
+            guard let idStr = args["rule_id"] as? String, let ruleID = UUID(uuidString: idStr) else {
+                return (400, Self.errorJSON("请传入有效的 rule_id UUID。"))
+            }
+            let deleted: Bool = await MainActor.run {
+                guard model.rules.contains(where: { $0.id == ruleID && $0.bundleID == nil }) else {
+                    return false
+                }
+                model.deleteRule(ruleID)
+                return true
+            }
+            if !deleted {
+                return (404, Self.errorJSON("未找到对应的本地改包规则。"))
+            }
+            return (200, Self.okJSON(["rule_id": ruleID.uuidString, "deleted": true]))
+
         default:
             return (404, Self.errorJSON("未知 MCP 控制路由：\(route)"))
+        }
+    }
+
+    private static func parseHeaders(_ raw: Any?) -> [Header] {
+        if let list = raw as? [[String: Any]] {
+            return list.compactMap { item in
+                guard let name = (item["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !name.isEmpty else { return nil }
+                let value = (item["value"] as? String) ?? "\(item["value"] ?? "")"
+                return Header(name: name, value: value)
+            }
+        }
+        if let map = raw as? [String: Any] {
+            return map.keys.sorted().compactMap { key in
+                let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return nil }
+                let value = (map[key] as? String) ?? "\(map[key] ?? "")"
+                return Header(name: trimmed, value: value)
+            }
+        }
+        return []
+    }
+
+    private static func parseStringArray(_ raw: Any?) -> [String] {
+        guard let list = raw as? [String] else { return [] }
+        return list.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    private static func parseReplacements(_ raw: Any?) -> [BodyReplacement] {
+        guard let list = raw as? [[String: Any]] else { return [] }
+        return list.compactMap { item in
+            guard let find = item["find"] as? String, !find.isEmpty else { return nil }
+            let replace = (item["replace"] as? String) ?? ""
+            let regex = (item["regex"] as? Bool) ?? false
+            return BodyReplacement(find: find, replace: replace, regex: regex)
         }
     }
 

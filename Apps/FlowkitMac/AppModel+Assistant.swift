@@ -217,6 +217,23 @@ extension AppModel {
         return (normalized, report)
     }
 
+    /// Deterministically converts a local `RewriteRule` into a `QXRuleBundle` (zero AI dependency),
+    /// saves it to the QX rule box, and navigates to the assistant page for trial or phone QR import.
+    func convertRuleToQXBundle(_ rule: RewriteRule) {
+        guard let bundle = QXExporter.bundleFromRewriteRule(rule) else {
+            errorText = "请先在规则中至少配置一项修改（如设置/删除请求头、响应头、URL 参数、状态码或正文），再转为 Quantumult X 规则包。"
+            return
+        }
+        let (saved, report) = saveQXBundle(bundle)
+        guard report.valid else {
+            errorText = "无法生成 Quantumult X 规则包：\n" + report.errors.joined(separator: "\n")
+            return
+        }
+        selectedBundleID = saved.id
+        navigate(.assistant)
+        statusMessage = "已将「\(saved.name)」转为 Quantumult X 规则包（无需 AI，可直接试跑或扫码导入手机）"
+    }
+
     func updateQXBundle(_ bundle: QXRuleBundle) {
         var copy = QXValidator.normalize(bundle)
         copy.updatedAt = Date()

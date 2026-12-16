@@ -28,6 +28,7 @@
 		4E15C219578C2BB21FCF502F /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EC6963D4C6A90343FBBE15B /* main.swift */; };
 		54D7C554AC2B44BCB037BAB8 /* PhoneQXImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6DBA9D3A2BA7DD31C277373 /* PhoneQXImportSheet.swift */; };
 		5AEA87FEA37B48C2B809EC82 /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06934D96D5151F9BCB3AF0D8 /* Onboarding.swift */; };
+		5AEEBCF6B2F8E7004CDFEDBE /* ChangeableExplainerCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62D85DDCDC35110AFC24C080 /* ChangeableExplainerCard.swift */; };
 		5EC52770F98BDE0ABF846998 /* FlowCore in Frameworks */ = {isa = PBXBuildFile; productRef = D5EADC243D3056834D5FD700 /* FlowCore */; };
 		621F8EFA1E439B2B5B79AFD4 /* MCPBridgeServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED8AC889DF2874623602DE8C /* MCPBridgeServer.swift */; };
 		62D90D1BAD831276BDF88461 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAD5F66B9B506B7A6D954F93 /* Components.swift */; };
@@ -37,6 +38,7 @@
 		79B3A5A1835CDA543AE632AE /* ComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09DB55EC1620EB25BD434227 /* ComposerView.swift */; };
 		7C0BAEBDE08CBC84CB1C1B62 /* ManualProxySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFC337BD55E619D49B878E1C /* ManualProxySheet.swift */; };
 		84C7745F6BD9B29282AE7444 /* AppModel+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51D153C4FDDC08160BA3DE2F /* AppModel+Actions.swift */; };
+		8C6A1809362CD36DCF996459 /* ChangeableExplainerCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62D85DDCDC35110AFC24C080 /* ChangeableExplainerCard.swift */; };
 		9334FBB46B73B4197E96B75E /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65261EFF42FAE05A8A7F28E3 /* AppModel.swift */; };
 		9528189C3230FD0CC0B163C8 /* AppModel+Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0F9F8C9DE22A3BA101C0E1 /* AppModel+Assistant.swift */; };
 		98B7E91D6F7BA47731DF2557 /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06934D96D5151F9BCB3AF0D8 /* Onboarding.swift */; };
@@ -92,6 +94,7 @@
 		51D153C4FDDC08160BA3DE2F /* AppModel+Actions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Actions.swift"; sourceTree = "<group>"; };
 		54D864713A36F40B742A3E01 /* FlowkitMacStore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FlowkitMacStore.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		58C6CC552FD6163995D41A8E /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
+		62D85DDCDC35110AFC24C080 /* ChangeableExplainerCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangeableExplainerCard.swift; sourceTree = "<group>"; };
 		65261EFF42FAE05A8A7F28E3 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		65A661F74250A1232C07498C /* MCPSetupSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPSetupSheet.swift; sourceTree = "<group>"; };
 		730A697E59BC6102988269EC /* FlowkitMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowkitMacApp.swift; sourceTree = "<group>"; };
@@ -211,6 +214,7 @@
 				4C0F9F8C9DE22A3BA101C0E1 /* AppModel+Assistant.swift */,
 				EB627655D0925F7AE738B95F /* Assets.xcassets */,
 				410276AA732AD00C83F60A1A /* AssistantWorkspaceView.swift */,
+				62D85DDCDC35110AFC24C080 /* ChangeableExplainerCard.swift */,
 				BAD5F66B9B506B7A6D954F93 /* Components.swift */,
 				09DB55EC1620EB25BD434227 /* ComposerView.swift */,
 				CFFC3FD1BA30A19938242CE9 /* ContentView.swift */,
@@ -454,6 +458,7 @@
 				9528189C3230FD0CC0B163C8 /* AppModel+Assistant.swift in Sources */,
 				9334FBB46B73B4197E96B75E /* AppModel.swift in Sources */,
 				E434426FECDD4727FC8362B9 /* AssistantWorkspaceView.swift in Sources */,
+				8C6A1809362CD36DCF996459 /* ChangeableExplainerCard.swift in Sources */,
 				F7906175D87907A29C40E97A /* Components.swift in Sources */,
 				79B3A5A1835CDA543AE632AE /* ComposerView.swift in Sources */,
 				08E10D7002DDD5DD59E20015 /* ContentView.swift in Sources */,
@@ -482,6 +487,7 @@
 				C85DDF7FDE5A02FFF60B429D /* AppModel+Assistant.swift in Sources */,
 				C11809C2BC28E0CC1DB35715 /* AppModel.swift in Sources */,
 				1EF1E9E686E5527A17293103 /* AssistantWorkspaceView.swift in Sources */,
+				5AEEBCF6B2F8E7004CDFEDBE /* ChangeableExplainerCard.swift in Sources */,
 				62D90D1BAD831276BDF88461 /* Components.swift in Sources */,
 				F9B6B0752694B72D24EDE433 /* ComposerView.swift in Sources */,
 				393B6AFAA9BA6C12397A6184 /* ContentView.swift in Sources */,

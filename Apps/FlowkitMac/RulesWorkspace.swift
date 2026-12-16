@@ -10,6 +10,9 @@ struct RulesWorkspace: View {
         VStack(spacing: 0) {
             categoryBar
             Rectangle().fill(FlowColors.hairline).frame(height: 0.5)
+            ChangeableExplainerCard()
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
             HSplitView {
                 Group {
                     switch model.rulesCategory ?? .kind(.rewrite) {
@@ -312,7 +315,19 @@ private struct RuleEditor: View {
                             .foregroundStyle(FlowColors.inkPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 8)
+                    #if !APP_STORE
+                    if rule.kind == .rewrite || rule.kind == .mapLocal {
+                        Button {
+                            model.convertRuleToQXBundle(rule)
+                        } label: {
+                            Label("转为圈 X 规则包", systemImage: "shippingbox")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("无需 AI，将当前改头/改写规则直接生成 Quantumult X 规则包与 JS 脚本，支持扫码导入手机")
+                    }
+                    #endif
                 }
                 .padding(.vertical, 2)
             }
@@ -576,6 +591,11 @@ private struct HeaderRowsField: View {
             rows = EditableRow.rows(headers)
             loaded = true
         }
+        .onChange(of: headers) { _, next in
+            if EditableRow.headers(rows) != next {
+                rows = EditableRow.rows(next)
+            }
+        }
     }
 }
 
@@ -595,10 +615,19 @@ private struct NamesField: View {
                 loaded = true
             }
             .onChange(of: text) { _, value in
-                names = value.split(whereSeparator: { $0 == "," || $0 == "，" || $0.isNewline })
-                    .map { $0.trimmingCharacters(in: .whitespaces) }
-                    .filter { !$0.isEmpty }
+                names = Self.parse(value)
             }
+            .onChange(of: names) { _, next in
+                if Self.parse(text) != next {
+                    text = next.joined(separator: ", ")
+                }
+            }
+    }
+
+    private static func parse(_ value: String) -> [String] {
+        value.split(whereSeparator: { $0 == "," || $0 == "，" || $0.isNewline })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
     }
 }
 
@@ -676,61 +705,5 @@ private struct RuleTemplateGallery: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(FlowColors.canvas)
-    }
-}
-
-extension RewriteRule {
-    var naturalLanguageSummary: String {
-        let methodText = (method?.isEmpty == false) ? method! : "任意方法"
-        let hostText = hostPattern.isEmpty ? "任意域名" : hostPattern
-        let pathText = pathPattern.isEmpty ? "任意路径" : pathPattern
-        let target = "当 \(methodText) 请求匹配 \(hostText)\(pathPattern.isEmpty ? "" : " · \(pathText)") 时，"
-
-        switch kind {
-        case .rewrite:
-            var actions: [String] = []
-            if !requestHeaderSet.isEmpty { actions.append("设置 \(requestHeaderSet.count) 个请求头") }
-            if !requestHeaderRemove.isEmpty { actions.append("删除请求头") }
-            if !queryParamSet.isEmpty { actions.append("设置 URL 参数") }
-            if requestBody != nil { actions.append("整段替换请求正文") }
-            else if !requestBodyReplacements.isEmpty { actions.append("按规则替换请求正文") }
-            if let code = statusOverride { actions.append("将状态码改为 \(code)") }
-            if !responseHeaderSet.isEmpty { actions.append("设置 \(responseHeaderSet.count) 个响应头") }
-            if responseBody != nil { actions.append("整段替换响应正文") }
-            else if !responseBodyReplacements.isEmpty {
-                let first = responseBodyReplacements[0]
-                if !first.find.isEmpty {
-                    actions.append("将响应正文中的「\(first.find)」替换为「\(first.replace)」")
-                } else {
-                    actions.append("按规则替换响应正文")
-                }
-            }
-            if breakOnRequest || breakOnResponse { actions.append("并触发断点暂停") }
-            return target + (actions.isEmpty ? "尚未配置改写动作，请在下方添加修改项。" : "自动" + actions.joined(separator: "、") + "。")
-
-        case .mapLocal:
-            let code = statusOverride ?? 200
-            if let path = localFilePath, !path.isEmpty {
-                let name = (path as NSString).lastPathComponent
-                return target + "不连真实服务器，直接返回本地文件 \(name)（状态码 \(code)）。"
-            }
-            return target + "不连真实服务器，直接返回下方填写的本地正文（状态码 \(code)）。"
-
-        case .mapRemote:
-            if remoteHost.isEmpty {
-                return target + "请在下方填写目标主机（如 127.0.0.1），即可将流量转发过去。"
-            }
-            let scheme = remoteScheme.isEmpty ? "原协议" : remoteScheme
-            let port = remotePort.map { ":\($0)" } ?? ""
-            let path = remotePath.isEmpty ? "" : remotePath
-            return target + "透明转发到 \(scheme)://\(remoteHost)\(port)\(path)。"
-
-        case .breakpoint:
-            let phases: [String] = [breakOnRequest ? "请求发出前" : nil, breakOnResponse ? "响应返回前" : nil].compactMap { $0 }
-            if phases.isEmpty {
-                return target + "请勾选至少一个断点阶段（请求或响应）。"
-            }
-            return target + "在\(phases.joined(separator: "和"))暂停等待，让你手动编辑头部、正文或状态码后再放行。"
-        }
     }
 }

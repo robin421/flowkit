@@ -393,4 +393,223 @@ final class QXAndIntelligenceTests: XCTestCase {
         XCTAssertTrue(s2.contains(#""path":"/api/ping""#))
         XCTAssertTrue(s2.contains(#""echoLen":15"#))
     }
+
+    func testQXHeaderRewritesAndScriptResponseHeaderPhase() throws {
+        // 1. script-response-header exposes $response.headers + statusCode without $response.body
+        let js = """
+        if (typeof $response.body !== "undefined") {
+          throw new Error("script-response-header must not expose body");
+        }
+        const headers = Object.assign({}, $response.headers);
+        headers["Access-Control-Allow-Origin"] = "*";
+        headers["Cache-Control"] = "no-store";
+        delete headers["X-Frame-Options"];
+        $done({ status: "HTTP/1.1 201 Created", headers: headers });
+        """
+        let run = QXScriptEngine.run(
+            script: js,
+            phase: .responseHeader,
+            url: "https://api.example.com/v1/items",
+            method: "GET",
+            requestHeaders: [Header(name: "Host", value: "api.example.com")],
+            requestBody: "",
+            responseStatus: 200,
+            responseHeaders: [
+                Header(name: "Content-Type", value: "application/json"),
+                Header(name: "X-Frame-Options", value: "DENY"),
+            ],
+            responseBody: #"{"ok":true}"#
+        )
+        XCTAssertTrue(run.ok, "Expected script-response-header success, got error: \(run.error ?? "")")
+        XCTAssertTrue(run.doneCalled)
+        XCTAssertEqual(run.modifiedStatus, 201)
+        let modMap = Dictionary(uniqueKeysWithValues: (run.modifiedHeaders ?? []).map { ($0.name.lowercased(), $0.value) })
+        XCTAssertEqual(modMap["access-control-allow-origin"], "*")
+        XCTAssertEqual(modMap["cache-control"], "no-store")
+        XCTAssertNil(modMap["x-frame-options"])
+
+        // 2. QXBundle validation, snippet export & local trial compilation for request-header / response-header / script-response-header
+        let bundle = QXRuleBundle(
+            name: "响应头与请求头联调",
+            category: .rewrite,
+            summary: "追加 CORS 响应头并替换 User-Agent 请求头",
+            rewrites: [
+                QXRewriteRule(
+                    urlRegex: #"^https?://api\.dev\.local/v1/req"#,
+                    action: .requestHeader,
+                    replacementRegex: #"(\r\n)User-Agent:.+(\r\n)"#,
+                    replacementValue: "$1User-Agent: FlowkitDebug/1.0$2",
+                    reason: "替换测试请求头"
+                ),
+                QXRewriteRule(
+                    urlRegex: #"^https?://api\.dev\.local/v1/resp"#,
+                    action: .responseHeader,
+                    replacementRegex: #"(\r\n)Cache-Control:.+(\r\n)"#,
+                    replacementValue: "$1Cache-Control: no-store$2",
+                    reason: "禁用测试响应缓存"
+                ),
+                QXRewriteRule(
+                    urlRegex: #"^https?://api\.dev\.local/v1/cors"#,
+                    action: .scriptResponseHeader,
+                    scriptFilename: "cors_headers.js",
+                    reason: "脚本追加 CORS 响应头"
+                ),
+            ],
+            scripts: [
+                QXScriptFile(filename: "cors_headers.js", kind: .responseHeaderRewrite, content: js, description: "CORS 响应头脚本")
+            ]
+        )
+
+        let report = QXValidator.validate(bundle)
+        XCTAssertTrue(report.valid, "Expected valid header bundle, got: \(report.errors)")
+        let snippet = QXExporter.renderRewriteSnippet(bundle)
+        XCTAssertTrue(snippet.contains("url request-header "))
+        XCTAssertTrue(snippet.contains("url response-header "))
+        XCTAssertTrue(snippet.contains("url script-response-header flowkit_cors_headers.js"))
+
+        let trialRules = QXExporter.compileTrialRules(for: bundle)
+
+        let reqOut = RuleEngine.apply(
+            rules: trialRules,
+            target: .request,
+            method: "GET",
+            host: "api.dev.local",
+            path: "/v1/req",
+            url: "https://api.dev.local/v1/req",
+            message: HTTPMessage(headers: [Header(name: "User-Agent", value: "OldAgent/0.1")])
+        )
+        XCTAssertTrue(reqOut.changed)
+        XCTAssertEqual(reqOut.message.value("User-Agent"), "FlowkitDebug/1.0")
+
+        let respRegexOut = RuleEngine.apply(
+            rules: trialRules,
+            target: .response,
+            method: "GET",
+            host: "api.dev.local",
+            path: "/v1/resp",
+            url: "https://api.dev.local/v1/resp",
+            message: HTTPMessage(status: 200, headers: [Header(name: "Cache-Control", value: "max-age=3600")])
+        )
+        XCTAssertTrue(respRegexOut.changed)
+        XCTAssertEqual(respRegexOut.message.value("Cache-Control"), "no-store")
+
+        let respScriptOut = RuleEngine.apply(
+            rules: trialRules,
+            target: .response,
+            method: "GET",
+            host: "api.dev.local",
+            path: "/v1/cors",
+            url: "https://api.dev.local/v1/cors",
+            message: HTTPMessage(status: 200, headers: [Header(name: "X-Frame-Options", value: "DENY")])
+        )
+        XCTAssertTrue(respScriptOut.changed)
+        XCTAssertEqual(respScriptOut.message.status, 201)
+        XCTAssertEqual(respScriptOut.message.value("Access-Control-Allow-Origin"), "*")
+        XCTAssertNil(respScriptOut.message.value("X-Frame-Options"))
+    }
+
+    func testDeterministicBundleFromRewriteRuleZeroAI() throws {
+        let rule = RewriteRule(
+            kind: .rewrite,
+            name: "调试 CORS 与请求头",
+            hostPattern: "api.example.com",
+            pathPattern: "/v1/feed*",
+            requestHeaderSet: [Header(name: "X-Debug-Mode", value: "1")],
+            requestHeaderRemove: ["X-Old-Flag"],
+            responseHeaderSet: [
+                Header(name: "Access-Control-Allow-Origin", value: "*"),
+                Header(name: "Cache-Control", value: "no-store"),
+            ],
+            responseHeaderRemove: ["X-Frame-Options"],
+            statusOverride: 200
+        )
+
+        let bundle = try XCTUnwrap(QXExporter.bundleFromRewriteRule(rule))
+        let report = QXValidator.validate(bundle)
+        XCTAssertTrue(report.valid, "Converted bundle should validate cleanly: \(report.errors)")
+        XCTAssertTrue(report.resolvedHostnames.contains("api.example.com"))
+        XCTAssertTrue(bundle.rewrites.contains(where: { $0.action == .scriptRequestHeader }))
+        XCTAssertTrue(bundle.rewrites.contains(where: { $0.action == .scriptResponseHeader }))
+
+        // Execute the deterministic generated scripts in JavaScriptCore sandbox
+        let reqScript = try XCTUnwrap(bundle.scripts.first(where: { $0.kind == .requestRewrite }))
+        let reqResult = QXScriptEngine.run(
+            script: reqScript.content,
+            phase: .requestHeader,
+            url: "https://api.example.com/v1/feed?page=1",
+            method: "GET",
+            requestHeaders: [
+                Header(name: "X-Old-Flag", value: "true"),
+                Header(name: "x-debug-mode", value: "0"),
+                Header(name: "Accept", value: "application/json"),
+            ],
+            requestBody: ""
+        )
+        XCTAssertTrue(reqResult.ok, reqResult.error ?? "")
+        let reqMap = Dictionary(uniqueKeysWithValues: (reqResult.modifiedHeaders ?? []).map { ($0.name.lowercased(), $0.value) })
+        XCTAssertEqual(reqMap["x-debug-mode"], "1")
+        XCTAssertNil(reqMap["x-old-flag"])
+        XCTAssertEqual(reqMap["accept"], "application/json")
+
+        let respScript = try XCTUnwrap(bundle.scripts.first(where: { $0.kind == .responseHeaderRewrite }))
+        let respResult = QXScriptEngine.run(
+            script: respScript.content,
+            phase: .responseHeader,
+            url: "https://api.example.com/v1/feed?page=1",
+            method: "GET",
+            requestHeaders: [],
+            requestBody: "",
+            responseStatus: 304,
+            responseHeaders: [
+                Header(name: "X-Frame-Options", value: "SAMEORIGIN"),
+                Header(name: "cache-control", value: "public, max-age=600"),
+            ],
+            responseBody: ""
+        )
+        XCTAssertTrue(respResult.ok, respResult.error ?? "")
+        XCTAssertEqual(respResult.modifiedStatus, 200)
+        let respMap = Dictionary(uniqueKeysWithValues: (respResult.modifiedHeaders ?? []).map { ($0.name.lowercased(), $0.value) })
+        XCTAssertEqual(respMap["access-control-allow-origin"], "*")
+        XCTAssertEqual(respMap["cache-control"], "no-store")
+        XCTAssertNil(respMap["x-frame-options"])
+
+        // Empty rewrite rule must return nil
+        XCTAssertNil(QXExporter.bundleFromRewriteRule(RewriteRule(kind: .rewrite, name: "空规则")))
+    }
+
+    func testRecordingBriefIncludesRedactedResponseHeadersAndNonJSONRewriteCandidates() {
+        let now = Date()
+        let flow = Flow(
+            startedAt: now,
+            endedAt: now.addingTimeInterval(0.05),
+            method: "GET",
+            scheme: "https",
+            host: "web.example.com",
+            port: 443,
+            path: "/dashboard",
+            phase: .complete,
+            requestOriginal: HTTPMessage(headers: [Header(name: "Accept", value: "text/html")]),
+            requestFinal: HTTPMessage(headers: [Header(name: "Accept", value: "text/html")]),
+            responseFinal: HTTPMessage(
+                status: 200,
+                headers: [
+                    Header(name: "Content-Type", value: "text/html; charset=utf-8"),
+                    Header(name: "Cache-Control", value: "max-age=600"),
+                    Header(name: "Access-Control-Allow-Origin", value: "https://web.example.com"),
+                    Header(name: "Set-Cookie", value: "session_id=super_secret_cookie_value; HttpOnly; Path=/"),
+                ],
+                body: Data("<html><body>ok</body></html>".utf8)
+            )
+        )
+        let session = RecordingSession(name: "响应头调试", goal: .rewrite, startedAt: now.addingTimeInterval(-1))
+        let brief = TrafficAnalyzer.buildBrief(flows: [flow], recording: session)
+
+        XCTAssertEqual(brief.candidates.count, 1)
+        let candidate = brief.candidates[0]
+        XCTAssertEqual(candidate.responseHeaders["Cache-Control"], "max-age=600")
+        XCTAssertEqual(candidate.responseHeaders["Access-Control-Allow-Origin"], "https://web.example.com")
+        let setCookie = candidate.responseHeaders["Set-Cookie"] ?? ""
+        XCTAssertTrue(setCookie.contains("session_id=<REDACTED:len="))
+        XCTAssertFalse(setCookie.contains("super_secret_cookie_value"))
+    }
 }

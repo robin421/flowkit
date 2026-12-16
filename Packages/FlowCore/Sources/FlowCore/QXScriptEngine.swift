@@ -4,12 +4,14 @@ import JavaScriptCore
 public enum QXScriptPhase: String, Codable, CaseIterable, Hashable, Sendable, Equatable {
     case requestHeader = "script-request-header"
     case requestBody = "script-request-body"
+    case responseHeader = "script-response-header"
     case responseBody = "script-response-body"
 
     public var title: String {
         switch self {
         case .requestHeader: return "请求头脚本"
         case .requestBody: return "请求体脚本"
+        case .responseHeader: return "响应头脚本"
         case .responseBody: return "响应体脚本"
         }
     }
@@ -203,15 +205,17 @@ public enum QXScriptEngine {
         context.setObject(requestObject, forKeyedSubscript: "$request" as NSString)
 
         // $response
-        if phase == .responseBody {
+        if phase == .responseBody || phase == .responseHeader {
             let respHeadersDict = headersToDict(responseHeaders)
             let code = responseStatus ?? 200
-            let responseObject: [String: Any] = [
+            var responseObject: [String: Any] = [
                 "status": "HTTP/1.1 \(code) OK",
                 "statusCode": code,
                 "headers": respHeadersDict,
-                "body": responseBody,
             ]
+            if phase == .responseBody {
+                responseObject["body"] = responseBody
+            }
             context.setObject(responseObject, forKeyedSubscript: "$response" as NSString)
         }
 

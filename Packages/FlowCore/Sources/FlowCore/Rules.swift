@@ -80,6 +80,8 @@ public struct RewriteRule: Codable, Hashable, Identifiable, Sendable, Equatable 
     public var qxRejectMode: String?
     public var qxScript: String?
     public var qxScriptPhase: QXScriptPhase?
+    public var qxRequestHeaderReplacement: BodyReplacement?
+    public var qxResponseHeaderReplacement: BodyReplacement?
 
     public init(
         id: UUID = UUID(),
@@ -115,7 +117,9 @@ public struct RewriteRule: Codable, Hashable, Identifiable, Sendable, Equatable 
         qxURLRegex: String? = nil,
         qxRejectMode: String? = nil,
         qxScript: String? = nil,
-        qxScriptPhase: QXScriptPhase? = nil
+        qxScriptPhase: QXScriptPhase? = nil,
+        qxRequestHeaderReplacement: BodyReplacement? = nil,
+        qxResponseHeaderReplacement: BodyReplacement? = nil
     ) {
         self.id = id
         self.enabled = enabled
@@ -151,6 +155,8 @@ public struct RewriteRule: Codable, Hashable, Identifiable, Sendable, Equatable 
         self.qxRejectMode = qxRejectMode
         self.qxScript = qxScript
         self.qxScriptPhase = qxScriptPhase
+        self.qxRequestHeaderReplacement = qxRequestHeaderReplacement
+        self.qxResponseHeaderReplacement = qxResponseHeaderReplacement
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -161,6 +167,7 @@ public struct RewriteRule: Codable, Hashable, Identifiable, Sendable, Equatable 
         case statusOverride, breakOnRequest, breakOnResponse
         case localFilePath, remoteScheme, remoteHost, remotePort, remotePath
         case bundleID, qxURLRegex, qxRejectMode, qxScript, qxScriptPhase
+        case qxRequestHeaderReplacement, qxResponseHeaderReplacement
     }
 
     /// Tolerant decoding so settings written by older versions keep loading.
@@ -200,6 +207,64 @@ public struct RewriteRule: Codable, Hashable, Identifiable, Sendable, Equatable 
         qxRejectMode = try c.decodeIfPresent(String.self, forKey: .qxRejectMode)
         qxScript = try c.decodeIfPresent(String.self, forKey: .qxScript)
         qxScriptPhase = try c.decodeIfPresent(QXScriptPhase.self, forKey: .qxScriptPhase)
+        qxRequestHeaderReplacement = try c.decodeIfPresent(BodyReplacement.self, forKey: .qxRequestHeaderReplacement)
+        qxResponseHeaderReplacement = try c.decodeIfPresent(BodyReplacement.self, forKey: .qxResponseHeaderReplacement)
+    }
+
+    public var naturalLanguageSummary: String {
+        let methodText = (method?.isEmpty == false) ? method! : "任意方法"
+        let hostText = hostPattern.isEmpty ? "任意域名" : hostPattern
+        let pathText = pathPattern.isEmpty ? "任意路径" : pathPattern
+        let target = "当 \(methodText) 请求匹配 \(hostText)\(pathPattern.isEmpty ? "" : " · \(pathText)") 时，"
+
+        switch kind {
+        case .rewrite:
+            var actions: [String] = []
+            if !requestHeaderSet.isEmpty { actions.append("设置 \(requestHeaderSet.count) 个请求头") }
+            if !requestHeaderRemove.isEmpty { actions.append("删除请求头") }
+            if !queryParamSet.isEmpty { actions.append("设置 URL 参数") }
+            if !queryParamRemove.isEmpty { actions.append("删除 URL 参数") }
+            if requestBody != nil { actions.append("整段替换请求正文") }
+            else if !requestBodyReplacements.isEmpty { actions.append("按规则替换请求正文") }
+            if let code = statusOverride { actions.append("将状态码改为 \(code)") }
+            if !responseHeaderSet.isEmpty { actions.append("设置 \(responseHeaderSet.count) 个响应头") }
+            if !responseHeaderRemove.isEmpty { actions.append("删除响应头") }
+            if responseBody != nil { actions.append("整段替换响应正文") }
+            else if !responseBodyReplacements.isEmpty {
+                let first = responseBodyReplacements[0]
+                if !first.find.isEmpty {
+                    actions.append("将响应正文中的「\(first.find)」替换为「\(first.replace)」")
+                } else {
+                    actions.append("按规则替换响应正文")
+                }
+            }
+            if breakOnRequest || breakOnResponse { actions.append("并触发断点暂停") }
+            return target + (actions.isEmpty ? "尚未配置改写动作，请在下方添加修改项。" : "自动" + actions.joined(separator: "、") + "。")
+
+        case .mapLocal:
+            let code = statusOverride ?? 200
+            if let path = localFilePath, !path.isEmpty {
+                let name = (path as NSString).lastPathComponent
+                return target + "不连真实服务器，直接返回本地文件 \(name)（状态码 \(code)）。"
+            }
+            return target + "不连真实服务器，直接返回下方填写的本地正文（状态码 \(code)）。"
+
+        case .mapRemote:
+            if remoteHost.isEmpty {
+                return target + "请在下方填写目标主机（如 127.0.0.1），即可将流量转发过去。"
+            }
+            let scheme = remoteScheme.isEmpty ? "原协议" : remoteScheme
+            let port = remotePort.map { ":\($0)" } ?? ""
+            let path = remotePath.isEmpty ? "" : remotePath
+            return target + "透明转发到 \(scheme)://\(remoteHost)\(port)\(path)。"
+
+        case .breakpoint:
+            let phases: [String] = [breakOnRequest ? "请求发出前" : nil, breakOnResponse ? "响应返回前" : nil].compactMap { $0 }
+            if phases.isEmpty {
+                return target + "请勾选至少一个断点阶段（请求或响应）。"
+            }
+            return target + "在\(phases.joined(separator: "和"))暂停等待，让你手动编辑头部、正文或状态码后再放行。"
+        }
     }
 
     /// Short text for lists: "GET *.example.com/api/*".
@@ -428,6 +493,11 @@ public enum RuleEngine {
                     changed = true
                     ruleChanged = true
                 }
+                if let headerRep = rule.qxRequestHeaderReplacement,
+                   applyRawHeaderRegex(&current.headers, replacement: headerRep) {
+                    changed = true
+                    ruleChanged = true
+                }
                 if !rule.requestBodyReplacements.isEmpty, rule.requestBody == nil,
                    replaceBody(&current, with: rule.requestBodyReplacements) {
                     changed = true
@@ -486,19 +556,30 @@ public enum RuleEngine {
                     changed = true
                     ruleChanged = true
                 }
+                if let headerRep = rule.qxResponseHeaderReplacement,
+                   applyRawHeaderRegex(&current.headers, replacement: headerRep) {
+                    changed = true
+                    ruleChanged = true
+                }
                 if !rule.responseBodyReplacements.isEmpty, rule.responseBody == nil,
                    replaceBody(&current, with: rule.responseBodyReplacements) {
                     changed = true
                     ruleChanged = true
                 }
-                if let js = rule.qxScript, !js.isEmpty, rule.qxScriptPhase == .responseBody {
-                    let decodedResp = BodyCodec.decodeForDisplay(body: current.body, headers: current.headers)
-                    let respStr = String(data: decodedResp.data, encoding: .utf8) ?? ""
+                if let js = rule.qxScript, !js.isEmpty,
+                   let phase = rule.qxScriptPhase, phase == .responseBody || phase == .responseHeader {
+                    let respStr: String
+                    if phase == .responseBody {
+                        let decodedResp = BodyCodec.decodeForDisplay(body: current.body, headers: current.headers)
+                        respStr = String(data: decodedResp.data, encoding: .utf8) ?? ""
+                    } else {
+                        respStr = ""
+                    }
                     let decodedReq = BodyCodec.decodeForDisplay(body: requestBody, headers: requestHeaders)
                     let reqStr = String(data: decodedReq.data, encoding: .utf8) ?? ""
                     let res = QXScriptEngine.run(
                         script: js,
-                        phase: .responseBody,
+                        phase: phase,
                         url: fullURL,
                         method: method,
                         requestHeaders: requestHeaders,
@@ -512,13 +593,19 @@ public enum RuleEngine {
                             current.headers = newHeaders
                             changed = true
                             ruleChanged = true
+                            if scriptNote == nil {
+                                scriptNote = "试跑 JS 已改写响应头 (\(rule.name))"
+                            }
                         }
                         if let newStatus = res.modifiedStatus {
                             current.status = newStatus
                             changed = true
                             ruleChanged = true
+                            if scriptNote == nil {
+                                scriptNote = "试跑 JS 已改写响应状态 (\(rule.name))"
+                            }
                         }
-                        if let newBody = res.modifiedBody {
+                        if phase == .responseBody, let newBody = res.modifiedBody {
                             current.body = Data(newBody.utf8)
                             current.bodyTruncated = false
                             current.headers = setBodyHeaders(current.headers, contentType: current.value("Content-Type"), count: current.body.count)
@@ -668,6 +755,29 @@ public enum RuleEngine {
             p += 1
         }
         return p == pattern.count
+    }
+
+    private static func applyRawHeaderRegex(_ headers: inout [Header], replacement: BodyReplacement) -> Bool {
+        let rawBlock = "\r\n" + headers.map { "\($0.name): \($0.value)" }.joined(separator: "\r\n") + "\r\n"
+        var normalized = replacement
+        if normalized.regex {
+            normalized.replace = normalized.replace
+                .replacingOccurrences(of: #"\\r\\n"#, with: "\r\n")
+                .replacingOccurrences(of: #"\r\n"#, with: "\r\n")
+        }
+        let nextBlock = normalized.apply(rawBlock)
+        guard nextBlock != rawBlock else { return false }
+        var parsed: [Header] = []
+        for rawLine in nextBlock.split(whereSeparator: \.isNewline) {
+            let line = String(rawLine).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let name = String(line[..<colon]).trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { continue }
+            let value = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+            parsed.append(Header(name: name, value: value))
+        }
+        headers = parsed
+        return true
     }
 
     private static func applyHeaders(_ headers: [Header], set: [Header], remove: [String]) -> [Header] {
